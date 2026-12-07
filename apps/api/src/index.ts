@@ -1,5 +1,7 @@
+import { createAdaptorServer } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import fs from "node:fs";
 import { EvaluateRequestSchema } from "./schemas/evaluate";
 import { GenerateLessonRequestSchema } from "./schemas/lesson";
 import { evaluateWriting } from "./services/coach";
@@ -7,10 +9,20 @@ import { generateLessonExercises } from "./services/lessonGenerator";
 
 const app = new Hono();
 
+app.onError((err, c) => {
+  console.error("[API Error]:", err);
+  return c.json({ error: "Internal server error" }, 500);
+});
+
+const allowedOrigin = process.env.ALLOWED_ORIGIN;
+if (process.env.NODE_ENV === "production" && !allowedOrigin) {
+  throw new Error("ALLOWED_ORIGIN must be set in production");
+}
+
 app.use(
   "/*",
   cors({
-    origin: process.env.ALLOWED_ORIGIN || "http://localhost:3000",
+    origin: allowedOrigin || "http://localhost:3000",
     allowMethods: ["GET", "POST", "OPTIONS"],
     allowHeaders: ["Content-Type"],
   })
@@ -73,9 +85,21 @@ app.post("/api/lessons/generate", async (c) => {
   });
 });
 
-const port = Number(process.env.PORT) || 3001;
+const server = createAdaptorServer({ fetch: app.fetch });
+const socketPath = process.env.SOCKET_PATH;
 
-export default {
-  port,
-  fetch: app.fetch,
-};
+if (socketPath) {
+  fs.rmSync(socketPath, { force: true });
+  server.listen(socketPath, () => {
+    fs.chmodSync(socketPath, 0o660);
+    console.log(`writeup-ielts-api listening on Unix socket: ${socketPath}`);
+  });
+} else {
+  const port = Number(process.env.PORT) || 3001;
+  const hostname = process.env.HOST || "127.0.0.1";
+  server.listen(port, hostname, () => {
+    console.log(`writeup-ielts-api listening on http://${hostname}:${port}`);
+  });
+}
+
+export default app;
