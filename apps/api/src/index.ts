@@ -10,7 +10,7 @@ const app = new Hono();
 app.use(
   "/*",
   cors({
-    origin: "http://localhost:3000",
+    origin: process.env.ALLOWED_ORIGIN || "http://localhost:3000",
     allowMethods: ["GET", "POST", "OPTIONS"],
     allowHeaders: ["Content-Type"],
   })

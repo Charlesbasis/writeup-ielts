@@ -3,8 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // cacheComponents: true,
+  // partialPrefetching: true,
   turbopack: {
     root: path.resolve(__dirname, "../.."),
     rules: {
@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  output: "export",
 };
 
 export default nextConfig;
