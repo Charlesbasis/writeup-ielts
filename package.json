@@ -1,0 +1,13 @@
+{
+  "name": "writeup-ielts",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "bun run --cwd apps/web dev",
+    "dev:api": "bun run --cwd apps/api dev",
+    "typecheck": "bun run --cwd apps/api typecheck && bun run --cwd apps/web typecheck",
+    "build:web": "bun run --cwd apps/web build"
+  }
+}

@@ -1,0 +1,385 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Heart, Loader2, Sparkles, Star, X, XCircle } from "lucide-react";
+import {
+  ExpandSentenceCard,
+  countWords,
+} from "@/components/lesson/ExpandSentenceCard";
+import { MultipleChoiceCard } from "@/components/lesson/MultipleChoiceCard";
+import { TapToBuildCard } from "@/components/lesson/TapToBuildCard";
+import { useUserProgress } from "@/hooks/useUserProgress";
+import { evaluateWriting, generateLessonExercises } from "@/lib/api";
+import type { Exercise, Lesson } from "@/types/learning";
+
+interface LessonEngineProps {
+  lesson: Lesson;
+  exercises: Exercise[];
+}
+
+interface FeedbackState {
+  isCorrect: boolean;
+  message: string;
+  naturalExample: string;
+}
+
+export function LessonEngine({
+  lesson,
+  exercises: fallbackExercises,
+}: LessonEngineProps) {
+  const { progress, completeLesson, deductHeart, deductXp } = useUserProgress();
+
+  const [exercises, setExercises] = useState<Exercise[]>(fallbackExercises);
+  const [isLoadingLesson, setIsLoadingLesson] = useState(true);
+  const [exerciseSource, setExerciseSource] = useState<"ai" | "fallback">(
+    "fallback"
+  );
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedMcIndex, setSelectedMcIndex] = useState<number | null>(null);
+  const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
+  const [expandedText, setExpandedText] = useState("");
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [mistakeCount, setMistakeCount] = useState(0);
+  const [isComplete, setIsComplete] = useState(false);
+
+  const loadAiExercises = useCallback(async () => {
+    setIsLoadingLesson(true);
+    setCurrentIndex(0);
+    setSelectedMcIndex(null);
+    setSelectedTiles([]);
+    setExpandedText("");
+    setFeedback(null);
+    setMistakeCount(0);
+    setIsComplete(false);
+
+    try {
+      const res = await generateLessonExercises({
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+        lessonDescription: lesson.description,
+      });
+      if (res.exercises && res.exercises.length > 0) {
+        setExercises(res.exercises);
+        setExerciseSource("ai");
+      } else {
+        setExercises(fallbackExercises);
+        setExerciseSource("fallback");
+      }
+    } catch {
+      setExercises(fallbackExercises);
+      setExerciseSource("fallback");
+    } finally {
+      setIsLoadingLesson(false);
+    }
+  }, [lesson.id, lesson.title, lesson.description, fallbackExercises]);
+
+  useEffect(() => {
+    void loadAiExercises();
+  }, [loadAiExercises]);
+
+  const currentExercise = exercises[currentIndex];
+  const progressPercent = isComplete
+    ? 100
+    : Math.round((currentIndex / exercises.length) * 100);
+
+  const canCheck = (() => {
+    if (!currentExercise || feedback) return false;
+    if (currentExercise.type === "multiple-choice") {
+      return selectedMcIndex !== null;
+    }
+    if (currentExercise.type === "tap-to-build") {
+      return selectedTiles.length > 0;
+    }
+    return expandedText.trim().length > 0;
+  })();
+
+  function handleToggleTile(tileIndex: number) {
+    setSelectedTiles((prev) =>
+      prev.includes(tileIndex)
+        ? prev.filter((id) => id !== tileIndex)
+        : [...prev, tileIndex]
+    );
+  }
+
+  async function handleCheck() {
+    if (!currentExercise || isEvaluating) return;
+
+    if (currentExercise.type === "multiple-choice") {
+      const isCorrect = selectedMcIndex === currentExercise.correctIndex;
+      if (!isCorrect) {
+        deductHeart();
+        deductXp(2);
+        setMistakeCount((prev) => prev + 1);
+      }
+      setFeedback({
+        isCorrect,
+        message: isCorrect
+          ? "Great job! That's the clearest IELTS sentence."
+          : currentExercise.explanation,
+        naturalExample: currentExercise.naturalExample,
+      });
+      return;
+    }
+
+    if (currentExercise.type === "tap-to-build") {
+      const builtSentence = selectedTiles
+        .map((idx) => currentExercise.tiles[idx] ?? "")
+        .join(" ")
+        .trim();
+      const isCorrect = builtSentence === currentExercise.correctSentence;
+      if (!isCorrect) {
+        deductHeart();
+        deductXp(2);
+        setMistakeCount((prev) => prev + 1);
+      }
+      setFeedback({
+        isCorrect,
+        message: isCorrect
+          ? "Spot on! Natural word order."
+          : currentExercise.explanation,
+        naturalExample: currentExercise.naturalExample,
+      });
+      return;
+    }
+
+    // Open-ended writing: never deducts a heart
+    const words = countWords(expandedText);
+    const meetsMin = words >= currentExercise.minWords;
+
+    setIsEvaluating(true);
+    try {
+      const evaluation = await evaluateWriting({
+        prompt: `${currentExercise.prompt} Base sentence: "${currentExercise.baseSentence}"`,
+        userText: expandedText,
+        targetWords: currentExercise.minWords,
+      });
+
+      const coachTip =
+        evaluation.missingDevelopment[0] ??
+        evaluation.guidingQuestions[0] ??
+        evaluation.strengths[0] ??
+        `You wrote ${evaluation.wordCount} words.`;
+
+      setFeedback({
+        isCorrect: evaluation.wordCount >= currentExercise.minWords,
+        message: coachTip,
+        naturalExample: currentExercise.naturalExample,
+      });
+    } catch {
+      setFeedback({
+        isCorrect: meetsMin,
+        message: meetsMin
+          ? `Well developed! You wrote ${words} words.`
+          : `You wrote ${words} words. Try aiming for ${currentExercise.minWords}+ words to develop the idea fully.`,
+        naturalExample: currentExercise.naturalExample,
+      });
+    } finally {
+      setIsEvaluating(false);
+    }
+  }
+
+  function handleContinue() {
+    setFeedback(null);
+    setSelectedMcIndex(null);
+    setSelectedTiles([]);
+    setExpandedText("");
+
+    if (currentIndex + 1 < exercises.length) {
+      setCurrentIndex((prev) => prev + 1);
+    } else {
+      const earnedXp = mistakeCount === 0 ? lesson.xpReward : 0;
+      completeLesson(lesson.id, earnedXp);
+      setIsComplete(true);
+    }
+  }
+
+  if (isLoadingLesson) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 px-4 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-emerald-500" />
+        <p className="text-base font-bold text-slate-800">
+          Generating your IELTS lesson...
+        </p>
+        <p className="text-xs text-slate-500">{lesson.title}</p>
+      </div>
+    );
+  }
+
+  if (isComplete) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-500">
+            <Star className="h-9 w-9 fill-amber-400" />
+          </div>
+          <h1 className="mt-5 text-2xl font-extrabold text-slate-900">
+            Lesson Complete!
+          </h1>
+          <p className="mt-2 text-sm text-slate-600">{lesson.title}</p>
+
+          <div className="mt-6 rounded-2xl bg-emerald-50 p-4 text-emerald-800">
+            <p className="text-xs font-bold uppercase tracking-wider">
+              Reward Earned
+            </p>
+            <p className="mt-1 text-2xl font-extrabold">
+              +{mistakeCount === 0 ? lesson.xpReward : 0} XP
+            </p>
+            {mistakeCount > 0 && (
+              <p className="mt-1 text-xs font-medium text-emerald-700">
+                Complete without mistakes to earn +{lesson.xpReward} XP.
+              </p>
+            )}
+          </div>
+
+          <Link
+            href="/"
+            className="mt-6 block w-full rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 py-3.5 text-center text-base font-extrabold text-white transition-colors hover:bg-emerald-600"
+          >
+            Back to Learning Path
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => void loadAiExercises()}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <Sparkles className="h-4 w-4 text-emerald-500" />
+            Practice Again (New AI Set)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50">
+      {/* Top Progress Header */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-2xl items-center gap-4 px-4">
+          <Link
+            href="/"
+            className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Exit lesson"
+          >
+            <X className="h-6 w-6" />
+          </Link>
+
+          <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 text-sm font-bold text-rose-600">
+            <Heart className="h-5 w-5 fill-rose-500 text-rose-500" />
+            <span>{progress.hearts}</span>
+          </div>
+        </div>
+      </header>
+
+      {/* Active Exercise */}
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-4 py-8">
+        {currentExercise?.type === "multiple-choice" && (
+          <MultipleChoiceCard
+            exercise={currentExercise}
+            selectedIndex={selectedMcIndex}
+            isSubmitted={feedback !== null}
+            onSelect={setSelectedMcIndex}
+          />
+        )}
+
+        {currentExercise?.type === "tap-to-build" && (
+          <TapToBuildCard
+            exercise={currentExercise}
+            selectedIndices={selectedTiles}
+            isSubmitted={feedback !== null}
+            onToggleTile={handleToggleTile}
+          />
+        )}
+
+        {currentExercise?.type === "expand-sentence" && (
+          <ExpandSentenceCard
+            exercise={currentExercise}
+            value={expandedText}
+            isSubmitted={feedback !== null}
+            onChange={setExpandedText}
+          />
+        )}
+      </main>
+
+      {/* Bottom Action & Feedback Bar */}
+      <footer
+        className={`border-t px-4 py-5 transition-colors ${
+          feedback
+            ? feedback.isCorrect
+              ? "border-emerald-200 bg-emerald-50"
+              : "border-amber-200 bg-amber-50"
+            : "border-slate-200 bg-white"
+        }`}
+      >
+        <div className="mx-auto flex max-w-2xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {feedback ? (
+            <div className="flex items-start gap-3">
+              {feedback.isCorrect ? (
+                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+              ) : (
+                <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+              )}
+              <div className="space-y-1">
+                <p
+                  className={`text-sm font-extrabold ${
+                    feedback.isCorrect ? "text-emerald-900" : "text-amber-900"
+                  }`}
+                >
+                  {feedback.message}
+                </p>
+                <p className="text-xs text-slate-700">
+                  <span className="font-bold">Natural example:</span>{" "}
+                  {feedback.naturalExample}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+              <span>
+                Exercise {currentIndex + 1} of {exercises.length}
+              </span>
+              {exerciseSource === "ai" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
+                  <Sparkles className="h-3 w-3" />
+                  AI
+                </span>
+              )}
+            </p>
+          )}
+
+          {feedback ? (
+            <button
+              type="button"
+              onClick={handleContinue}
+              className={`w-full shrink-0 rounded-2xl border-b-4 px-8 py-3 text-sm font-extrabold text-white transition-colors sm:w-auto ${
+                feedback.isCorrect
+                  ? "border-emerald-700 bg-emerald-500 hover:bg-emerald-600"
+                  : "border-amber-700 bg-amber-500 hover:bg-amber-600"
+              }`}
+            >
+              Continue
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canCheck || isEvaluating}
+              onClick={handleCheck}
+              className="w-full shrink-0 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-8 py-3 text-sm font-extrabold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-400 sm:w-auto"
+            >
+              {isEvaluating ? "Checking..." : "Check"}
+            </button>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}
