@@ -35,6 +35,7 @@ export function LessonEngine({
   const [exerciseSource, setExerciseSource] = useState<"ai" | "fallback">(
     "fallback"
   );
+  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedMcIndex, setSelectedMcIndex] = useState<number | null>(null);
   const [selectedTiles, setSelectedTiles] = useState<number[]>([]);
@@ -78,6 +79,17 @@ export function LessonEngine({
   useEffect(() => {
     void loadAiExercises();
   }, [loadAiExercises]);
+
+  const useStandardLesson = useCallback(() => {
+    setExercises(fallbackExercises);
+    setExerciseSource("fallback");
+    setIsBannerDismissed(false);
+    setCurrentIndex(0);
+    setSelectedMcIndex(null);
+    setSelectedTiles([]);
+    setExpandedText("");
+    setFeedback(null);
+  }, [fallbackExercises]);
 
   const currentExercise = exercises[currentIndex];
   const progressPercent = isComplete
@@ -282,6 +294,56 @@ export function LessonEngine({
 
       {/* Active Exercise */}
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-4 py-8">
+        {!isBannerDismissed && (
+          <div
+            className={`mb-6 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+              exerciseSource === "ai"
+                ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
+                : "border-slate-200 bg-white text-slate-700"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {exerciseSource === "ai" ? (
+                <Sparkles className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-slate-400" />
+              )}
+              <span>
+                {exerciseSource === "ai"
+                  ? "AI-personalized exercises are active for this lesson."
+                  : "Using standard fallback exercises (AI unavailable or disabled)."}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {exerciseSource === "ai" ? (
+                <button
+                  type="button"
+                  onClick={useStandardLesson}
+                  className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
+                >
+                  Use Standard Lesson
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void loadAiExercises()}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-bold text-slate-700 transition-colors hover:bg-slate-100"
+                >
+                  Retry AI
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsBannerDismissed(true)}
+                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-black/5 hover:text-slate-600"
+                aria-label="Dismiss notification"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {currentExercise?.type === "multiple-choice" && (
           <MultipleChoiceCard
             exercise={currentExercise}
@@ -347,10 +409,14 @@ export function LessonEngine({
               <span>
                 Exercise {currentIndex + 1} of {exercises.length}
               </span>
-              {exerciseSource === "ai" && (
+              {exerciseSource === "ai" ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
                   <Sparkles className="h-3 w-3" />
                   AI
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                  Standard
                 </span>
               )}
             </p>
