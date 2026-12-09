@@ -89,17 +89,20 @@ const server = createAdaptorServer({ fetch: app.fetch });
 const socketPath = process.env.SOCKET_PATH;
 
 if (socketPath) {
+  const rawSocketMode = process.env.SOCKET_MODE ?? "660";
+  if (!/^[0-7]{3,4}$/.test(rawSocketMode)) {
+    throw new Error(`Invalid SOCKET_MODE "${rawSocketMode}". Expected octal string like "660" or "666".`);
+  }
+  const socketMode = Number.parseInt(rawSocketMode, 8);
+
   fs.rmSync(socketPath, { force: true });
   server.listen(socketPath, () => {
-    fs.chmodSync(socketPath, 0o660);
-    // console.log(`writeup-ielts-api listening on Unix socket: ${socketPath}`);
+    fs.chmodSync(socketPath, socketMode);
   });
 } else {
   const port = Number(process.env.PORT) || 3001;
   const hostname = process.env.HOST || "127.0.0.1";
-  server.listen(port, hostname, () => {
-    // console.log(`writeup-ielts-api listening on http://${hostname}:${port}`);
-  });
+  server.listen(port, hostname);
 }
 
 export { app };
