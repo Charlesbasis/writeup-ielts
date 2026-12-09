@@ -22,8 +22,23 @@ export interface EvaluateWritingResponse {
   xpEarned: number;
 }
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+
+  if (configured !== undefined) {
+    return configured.replace(/\/+$/, "");
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "NEXT_PUBLIC_API_URL must be defined for production builds (set to your domain or empty string for same-origin)."
+    );
+  }
+
+  return "http://localhost:3001";
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 export async function evaluateWriting(
   payload: EvaluateWritingRequest
