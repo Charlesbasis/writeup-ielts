@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     },
   },
   output: "export",
+  distDir: process.env.NEXT_DIST_DIR || "out",
 };
 
 export default nextConfig;
