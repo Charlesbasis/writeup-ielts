@@ -1,15 +1,95 @@
-import { createAdaptorServer } from "@hono/node-server";
+import * as Sentry from "@sentry/node";
+import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import type { Context } from "hono";
 import fs from "node:fs";
+import { z } from "zod";
+import { auth } from "./auth";
+import { checkDbHealth, db } from "./db";
+import { userProgress } from "./db/schema";
 import { EvaluateRequestSchema } from "./schemas/evaluate";
 import { GenerateLessonRequestSchema } from "./schemas/lesson";
+import { GenerateWordChallengeRequestSchema } from "./schemas/wordChallenge";
 import { evaluateWriting } from "./services/coach";
 import { generateLessonExercises } from "./services/lessonGenerator";
+import { generateWordChallenge } from "./services/wordChallengeGenerator";
 
-const app = new Hono();
+const app = new Hono<{ Bindings: HttpBindings }>();
+
+const ProgressSyncSchema = z.object({
+  xp: z.number().int().min(0),
+  streak: z.number().int().min(0),
+  hearts: z.number().int().min(0).max(5),
+  lastActiveDate: z.string().nullable(),
+  completedLessonIds: z.array(z.string()),
+});
+
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 20;
+// In-memory and per-process. Use a shared store (e.g. Redis) when the API runs
+// on more than one instance.
+const RATE_LIMIT_PRUNE_THRESHOLD = 5_000;
+// Only trust X-Forwarded-For when a reverse proxy is known to set it;
+// otherwise clients can spoof the header and bypass the limit.
+const TRUST_PROXY = process.env.TRUST_PROXY === "true";
+const evaluateRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function pruneExpiredRateLimits(now: number): void {
+  if (evaluateRateLimits.size < RATE_LIMIT_PRUNE_THRESHOLD) {
+    return;
+  }
+  for (const [key, entry] of evaluateRateLimits) {
+    if (entry.resetAt <= now) {
+      evaluateRateLimits.delete(key);
+    }
+  }
+}
+
+function getClientKey(c: Context<{ Bindings: HttpBindings }>): string {
+  if (TRUST_PROXY) {
+    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) {
+      return forwarded;
+    }
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (realIp) {
+      return realIp;
+    }
+  }
+  return c.env.incoming.socket.remoteAddress ?? "anonymous";
+}
+
+function checkEvaluateRateLimit(key: string): boolean {
+  const now = Date.now();
+  pruneExpiredRateLimits(now);
+  const entry = evaluateRateLimits.get(key);
+  if (!entry || now > entry.resetAt) {
+    evaluateRateLimits.set(key, {
+      count: 1,
+      resetAt: now + RATE_LIMIT_WINDOW_MS,
+    });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+if (process.env.SENTRY_DSN?.trim()) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN.trim(),
+    environment: process.env.NODE_ENV ?? "development",
+  });
+}
 
 app.onError((err, c) => {
+  if (process.env.SENTRY_DSN?.trim()) {
+    Sentry.captureException(err);
+  }
   console.error("[API Error]:", err);
   return c.json({ error: "Internal server error" }, 500);
 });
@@ -24,19 +104,155 @@ app.use(
   cors({
     origin: allowedOrigin || "http://localhost:3000",
     allowMethods: ["GET", "POST", "OPTIONS"],
-    allowHeaders: ["Content-Type"],
+    allowHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
   })
 );
 
-app.get("/health", (c) => {
-  return c.json({
-    status: "ok",
-    service: "writeup-ielts-api",
-    timestamp: new Date().toISOString(),
-  });
+app.get("/health", async (c) => {
+  const dbHealth = await checkDbHealth();
+  // A configured but unreachable database is an outage; an unconfigured
+  // database is an intentional local/dev setup, not a failure.
+  const healthy = !dbHealth.configured || dbHealth.connected;
+  return c.json(
+    {
+      status: healthy ? "ok" : "degraded",
+      service: "writeup-ielts-api",
+      db: dbHealth,
+      timestamp: new Date().toISOString(),
+    },
+    healthy ? 200 : 503
+  );
+});
+
+app.get("/api/health", async (c) => {
+  const dbHealth = await checkDbHealth();
+  const healthy = !dbHealth.configured || dbHealth.connected;
+  return c.json(
+    {
+      ok: healthy,
+      service: "writeup-ielts-api",
+      db: dbHealth,
+      timestamp: new Date().toISOString(),
+    },
+    healthy ? 200 : 503
+  );
+});
+
+app.all("/api/auth/*", async (c) => {
+  if (!auth) {
+    return c.json({ error: "Auth not configured (DATABASE_URL missing)" }, 503);
+  }
+  return auth.handler(c.req.raw);
+});
+
+app.get("/api/progress", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const rows = await db
+    .select()
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+
+  return c.json({ progress: rows[0] ?? null }, 200);
+});
+
+app.post("/api/progress/sync", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const parsed = ProgressSyncSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      400
+    );
+  }
+
+  const data = parsed.data;
+  const existing = await db
+    .select()
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+
+  const prev = existing[0];
+  if (!prev) {
+    await db.insert(userProgress).values({
+      userId: session.user.id,
+      xp: data.xp,
+      streak: data.streak,
+      hearts: data.hearts,
+      lastActiveDate: data.lastActiveDate,
+      completedLessonIds: data.completedLessonIds,
+    });
+  } else {
+    const mergedLessons = Array.from(
+      new Set([...prev.completedLessonIds, ...data.completedLessonIds])
+    );
+    await db
+      .update(userProgress)
+      .set({
+        xp: Math.max(prev.xp, data.xp),
+        streak: Math.max(prev.streak, data.streak),
+        hearts: data.hearts,
+        lastActiveDate: data.lastActiveDate ?? prev.lastActiveDate,
+        completedLessonIds: mergedLessons,
+        updatedAt: new Date(),
+      })
+      .where(eq(userProgress.userId, session.user.id));
+  }
+
+  const updated = await db
+    .select()
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+
+  return c.json({ progress: updated[0] }, 200);
 });
 
 app.post("/api/evaluate", async (c) => {
+  let rateKey: string;
+  if (auth) {
+    try {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      rateKey = session?.user?.id ? `user:${session.user.id}` : getClientKey(c);
+    } catch {
+      rateKey = getClientKey(c);
+    }
+  } else {
+    rateKey = getClientKey(c);
+  }
+
+  if (!checkEvaluateRateLimit(rateKey)) {
+    return c.json(
+      { error: "Rate limit exceeded. Maximum 20 evaluations per hour." },
+      429
+    );
+  }
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -82,6 +298,26 @@ app.post("/api/lessons/generate", async (c) => {
   return c.json({
     exercises,
     source: exercises ? "ai" : "fallback",
+  });
+});
+
+app.post("/api/word-challenge/generate", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = GenerateWordChallengeRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      400
+    );
+  }
+
+  const challenge = await generateWordChallenge(parsed.data);
+  return c.json({
+    challenge,
+    source: challenge ? "ai" : "fallback",
   });
 });
 

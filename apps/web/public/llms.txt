@@ -1,0 +1,12 @@
+# WriteUp IELTS
+
+> Duolingo-inspired interactive IELTS Writing learning app for developing ideas naturally, building Band 7+ essays, and hitting expert Task 1 (160–190) and Task 2 (270–290) word targets without repetition.
+
+## Core Features
+- **Interactive Learning Path (`/`)**: Bite-sized IELTS Writing lessons covering Task 1 and Task 2 structure, coherence, and vocabulary.
+- **Writing Practice (`/writing-practice`, `/challenge`)**: Practice IELTS Writing Task 1 (160–190 words, 20-minute countdown timer) and Task 2 (270–290 words, 40-minute countdown timer) from scratch with live word count tracking, guiding-question hint cards, and AI coaching.
+- **AI Writing Coach (`POST /api/evaluate`)**: Evaluates student writing for repetition, strengths, missing development, guiding questions, and grammar fixes.
+
+## Technical Stack
+- Frontend: Next.js (Static Export), React, Tailwind CSS
+- Backend: Hono, MySQL, Drizzle ORM, Better Auth

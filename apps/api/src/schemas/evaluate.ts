@@ -4,6 +4,7 @@ export const EvaluateRequestSchema = z.object({
   prompt: z.string().min(1, "Prompt is required"),
   userText: z.string().min(1, "User text is required"),
   targetWords: z.number().int().positive().max(1000),
+  mode: z.enum(["task1", "task2"]).optional().default("task2"),
 });
 
 export type EvaluateRequest = z.infer<typeof EvaluateRequestSchema>;

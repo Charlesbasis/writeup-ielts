@@ -9,7 +9,7 @@ import { useUserProgress } from "@/hooks/useUserProgress";
 
 const NAV_ITEMS = [
   { href: "/", label: "Learn", icon: BookOpen },
-  { href: "/word-challenge", label: "Word Challenge", icon: PenTool },
+  { href: "/writing-practice", label: "Writing Practice", icon: PenTool },
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ] as const;
 

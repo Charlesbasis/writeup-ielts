@@ -9,5 +9,8 @@
     "dev:api": "bun run --cwd apps/api dev",
     "typecheck": "bun run --cwd apps/api typecheck && bun run --cwd apps/web typecheck",
     "build:web": "bun run --cwd apps/web build && if [ -n \"$DEPLOY_WEB_DIR\" ]; then rm -rf \"$DEPLOY_WEB_DIR\"/* && cp -r apps/web/out/* \"$DEPLOY_WEB_DIR\"/; fi"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

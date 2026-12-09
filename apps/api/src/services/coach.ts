@@ -47,10 +47,14 @@ function buildFallbackEvaluation(input: EvaluateRequest): EvaluateResponse {
     );
   }
 
+  const isTask1 = input.mode === "task1";
+
   const missingDevelopment: string[] = [];
   if (!meetsTarget) {
     missingDevelopment.push(
-      `Your response is ${wordCount} words (target: ${input.targetWords}+). Add a reason or concrete example to develop it naturally.`
+      isTask1
+        ? `Your response is ${wordCount} words (target: ${input.targetWords}+). Summarize the main overview and compare key figures or trends.`
+        : `Your response is ${wordCount} words (target: ${input.targetWords}+). Add a reason or concrete example to develop it naturally.`
     );
   }
   if (repetitionWarning) {
@@ -64,10 +68,15 @@ function buildFallbackEvaluation(input: EvaluateRequest): EvaluateResponse {
     repetitionWarning,
     strengths,
     missingDevelopment,
-    guidingQuestions: [
-      "Why is this point important in real life?",
-      "Can you add a specific example or consequence?",
-    ],
+    guidingQuestions: isTask1
+      ? [
+          "Did you include a clear overview summarizing the main trends or features?",
+          "Can you compare the highest and lowest figures using specific data?",
+        ]
+      : [
+          "Why is this point important in real life?",
+          "Can you add a specific example or consequence?",
+        ],
     grammarFixes: [],
     xpEarned: meetsTarget ? 15 : 10,
   };
@@ -86,8 +95,12 @@ export async function evaluateWriting(
 
   try {
     const ai = new GoogleGenAI({ apiKey });
+    const isTask1 = input.mode === "task1";
+    const taskGuidance = isTask1
+      ? "This is an IELTS Academic Writing Task 1 report. Focus on whether the student included a clear overview of main trends/features, highlighted key comparisons with specific data, and maintained an objective, factual tone without personal opinions."
+      : "This is an IELTS Writing Task 2 essay. Help them overcome low word counts by developing ideas naturally (Why, How, Consequences, Examples) rather than repeating words.";
     const systemInstruction = `You are an encouraging IELTS Writing coach. Evaluate the student's response to the prompt.
-Help them overcome low word counts by developing ideas naturally (Why, How, Consequences, Examples) rather than repeating words.
+${taskGuidance}
 Return ONLY valid JSON matching this exact structure:
 {
   "wordCount": number,
