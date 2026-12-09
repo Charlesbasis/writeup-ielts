@@ -10,7 +10,7 @@ export async function generateLessonExercises(
 ): Promise<GeneratedExercise[] | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    // console.warn("[lessonGenerator] GEMINI_API_KEY is missing");
+    console.warn("[lessonGenerator] GEMINI_API_KEY is missing");
     return null;
   }
 

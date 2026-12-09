@@ -92,14 +92,14 @@ if (socketPath) {
   fs.rmSync(socketPath, { force: true });
   server.listen(socketPath, () => {
     fs.chmodSync(socketPath, 0o660);
-    console.log(`writeup-ielts-api listening on Unix socket: ${socketPath}`);
+    // console.log(`writeup-ielts-api listening on Unix socket: ${socketPath}`);
   });
 } else {
   const port = Number(process.env.PORT) || 3001;
   const hostname = process.env.HOST || "127.0.0.1";
   server.listen(port, hostname, () => {
-    console.log(`writeup-ielts-api listening on http://${hostname}:${port}`);
+    // console.log(`writeup-ielts-api listening on http://${hostname}:${port}`);
   });
 }
 
-export default app;
+export { app };
