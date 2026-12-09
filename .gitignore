@@ -9,11 +9,9 @@ out/
 dist/
 *.tsbuildinfo
 
-# Environment variables
-.env
-.env.local
-.env.*.local
-.env.production
+# env files (ignore all by default, allow safe templates)
+.env*
+!.env.example
 
 # OS / Editor
 .DS_Store
