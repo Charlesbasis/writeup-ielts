@@ -9,7 +9,12 @@ let pool: mysql.Pool | null = null;
 let dbInstance: MySql2Database<typeof schema> | null = null;
 
 if (databaseUrl) {
-  pool = mysql.createPool(databaseUrl);
+  const isLocalHost =
+    databaseUrl.includes("localhost") || databaseUrl.includes("127.0.0.1");
+  pool = mysql.createPool({
+    uri: databaseUrl,
+    ...(isLocalHost ? { allowPublicKeyRetrieval: true } : {}),
+  });
   dbInstance = drizzle(pool, { schema, mode: "default" });
 }
 
