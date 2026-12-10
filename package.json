@@ -8,7 +8,8 @@
     "dev:web": "bun run --cwd apps/web dev",
     "dev:api": "bun run --cwd apps/api dev",
     "typecheck": "bun run --cwd apps/api typecheck && bun run --cwd apps/web typecheck",
-    "build:web": "bun run --cwd apps/web build && if [ -n \"$DEPLOY_WEB_DIR\" ]; then rm -rf \"$DEPLOY_WEB_DIR\"/* && cp -r apps/web/out/* \"$DEPLOY_WEB_DIR\"/; fi"
+    "build:web": "bun run --cwd apps/web build",
+    "deploy:web": "sh -c 'set -eu; : \"${DEPLOY_WEB_DIR:?DEPLOY_WEB_DIR must be set}\"; test -d apps/web/out; mkdir -p \"$DEPLOY_WEB_DIR\"; rsync -av --delete apps/web/out/ \"$DEPLOY_WEB_DIR/\"'"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2"
