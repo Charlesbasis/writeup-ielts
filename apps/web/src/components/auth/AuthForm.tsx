@@ -26,6 +26,53 @@ function getPasswordStrength(pw: string): {
   return { label: "Strong", color: "bg-emerald-500", width: "w-full" };
 }
 
+export function AuthFormSkeleton({ mode }: { mode: "signin" | "signup" }) {
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-6 flex items-center justify-between">
+          <div className="h-7 w-48 animate-pulse rounded-lg bg-slate-200" />
+          <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+        </div>
+
+        <div className="space-y-4">
+          {mode === "signup" && (
+            <div>
+              <div className="h-4 w-12 animate-pulse rounded bg-slate-200" />
+              <div className="mt-1 h-[38px] w-full animate-pulse rounded-xl bg-slate-100" />
+            </div>
+          )}
+
+          <div>
+            <div className="h-4 w-12 animate-pulse rounded bg-slate-200" />
+            <div className="mt-1 h-[38px] w-full animate-pulse rounded-xl bg-slate-100" />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <div className="h-4 w-16 animate-pulse rounded bg-slate-200" />
+              {mode === "signin" && (
+                <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+              )}
+            </div>
+            <div className="mt-1 h-[38px] w-full animate-pulse rounded-xl bg-slate-100" />
+          </div>
+
+          <div className="h-[40px] w-full animate-pulse rounded-xl bg-slate-200" />
+        </div>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <div className="h-4 w-6 animate-pulse rounded bg-slate-100" />
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <div className="h-[42px] w-full animate-pulse rounded-xl border border-slate-200 bg-slate-50" />
+      </div>
+    </AppShell>
+  );
+}
+
 export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
