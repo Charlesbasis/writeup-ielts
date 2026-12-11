@@ -28,7 +28,7 @@ async function LessonContent({ params }: LessonPageProps) {
           continue.
         </p>
         <Link
-          href="/"
+          href="/learn"
           className="mt-6 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-emerald-600"
         >
           Back to Learn

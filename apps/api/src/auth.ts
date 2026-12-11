@@ -81,6 +81,7 @@ export const auth = db
       }),
       emailAndPassword: {
         enabled: true,
+        requireEmailVerification: true,
         minPasswordLength: 8,
         maxPasswordLength: 128,
         async sendResetPassword({ user, url }) {

@@ -101,7 +101,7 @@ export default function ProgressPage() {
                   </h2>
                 </div>
                 <Link
-                  href="/"
+                  href="/learn"
                   className="text-sm font-medium text-indigo-600 hover:text-indigo-700"
                 >
                   Continue Learning →
