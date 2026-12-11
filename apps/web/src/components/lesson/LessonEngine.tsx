@@ -246,7 +246,7 @@ export function LessonEngine({
           </div>
 
           <Link
-            href="/"
+            href="/learn"
             className="mt-6 block w-full rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 py-3.5 text-center text-base font-extrabold text-white transition-colors hover:bg-emerald-600"
           >
             Back to Learning Path
@@ -271,7 +271,7 @@ export function LessonEngine({
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-2xl items-center gap-4 px-4">
           <Link
-            href="/"
+            href="/learn"
             className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
             aria-label="Exit lesson"
           >

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { GoogleTagManager } from "@next/third-parties/google";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Analytics } from "@/components/Analytics";
 import "./globals.css";
 
@@ -33,14 +35,21 @@ export const metadata: Metadata = {
     description:
       "Develop IELTS Writing ideas naturally with interactive lessons and AI coaching.",
   },
+  verification: process.env.NEXT_PUBLIC_GSC_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GSC_VERIFICATION }
+    : undefined,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
+
   return (
     <html lang="en" className="h-full antialiased">
+      {gtmId ? <GoogleTagManager gtmId={gtmId} /> : null}
       <body className="min-h-full flex flex-col font-sans">
         {children}
         <Analytics />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
