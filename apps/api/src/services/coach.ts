@@ -63,9 +63,63 @@ function buildFallbackEvaluation(input: EvaluateRequest): EvaluateResponse {
     );
   }
 
+  const baseBand = meetsTarget ? 6.0 : wordCount >= input.targetWords * 0.6 ? 5.5 : 5.0;
+  const lexicalBand = repetitionWarning ? Math.max(4.5, baseBand - 0.5) : baseBand;
+  const overallBand = Math.round(((baseBand * 3 + lexicalBand) / 4) * 2) / 2;
+
   return {
     wordCount,
     repetitionWarning,
+    overallBand,
+    bandSummary: meetsTarget
+      ? `Band ${overallBand.toFixed(1)}: Solid foundation meeting target length. Focus on precision and complex structures to reach Band ${(overallBand + 0.5).toFixed(1)}+.`
+      : `Band ${overallBand.toFixed(1)}: Good start, but needs fuller development to reach target length and Band ${(overallBand + 0.5).toFixed(1)}+.`,
+    criteria: [
+      {
+        criterion: "task_achievement",
+        label: isTask1 ? "Task Achievement" : "Task Response",
+        band: baseBand,
+        descriptorSummary: meetsTarget
+          ? "Addresses the prompt with relevant ideas and adequate length."
+          : "Partially addresses the prompt; key ideas need fuller development.",
+        strengths: wordCount > 0 ? ["Clear attempt to address the prompt."] : [],
+        mistakes: !meetsTarget
+          ? [`Response is ${wordCount} words (target ${input.targetWords}+).`]
+          : [],
+        nextBandTip: isTask1
+          ? "Include a clear overview summarizing the main trend and support comparisons with exact figures."
+          : "Extend each main point with a clear reason and a concrete real-world example.",
+      },
+      {
+        criterion: "coherence_cohesion",
+        label: "Coherence & Cohesion",
+        band: baseBand,
+        descriptorSummary: "Ideas follow a logical progression with basic linking.",
+        strengths: ["Readable sentence flow."],
+        mistakes: [],
+        nextBandTip: "Use varied cohesive devices (e.g., 'In contrast', 'Consequently') rather than repetitive starters.",
+      },
+      {
+        criterion: "lexical_resource",
+        label: "Lexical Resource",
+        band: lexicalBand,
+        descriptorSummary: repetitionWarning
+          ? "Adequate vocabulary, though some key words are repeated."
+          : "Appropriate vocabulary for the task.",
+        strengths: ["Uses topic-relevant words."],
+        mistakes: repetitionWarning ? ["Repeated key vocabulary 3+ times."] : [],
+        nextBandTip: "Replace repeated words with precise synonyms and natural collocations.",
+      },
+      {
+        criterion: "grammatical_range_accuracy",
+        label: "Grammatical Range & Accuracy",
+        band: baseBand,
+        descriptorSummary: "Uses a mix of simple and compound sentences.",
+        strengths: ["Generally clear sentence structure."],
+        mistakes: [],
+        nextBandTip: "Incorporate complex clauses (relative clauses, conditionals, passive voice) accurately.",
+      },
+    ],
     strengths,
     missingDevelopment,
     guidingQuestions: isTask1
@@ -99,12 +153,38 @@ export async function evaluateWriting(
     const taskGuidance = isTask1
       ? "This is an IELTS Academic Writing Task 1 report. Focus on whether the student included a clear overview of main trends/features, highlighted key comparisons with specific data, and maintained an objective, factual tone without personal opinions."
       : "This is an IELTS Writing Task 2 essay. Help them overcome low word counts by developing ideas naturally (Why, How, Consequences, Examples) rather than repeating words.";
-    const systemInstruction = `You are an encouraging IELTS Writing coach. Evaluate the student's response to the prompt.
+    const systemInstruction = `You are an official IELTS Writing examiner and encouraging coach. Evaluate the student's response using official IELTS Writing band descriptors (0 to 9 in 0.5 increments).
 ${taskGuidance}
+Score all 4 official IELTS criteria:
+1. "task_achievement" (label: "${isTask1 ? "Task Achievement" : "Task Response"}")
+2. "coherence_cohesion" (label: "Coherence & Cohesion")
+3. "lexical_resource" (label: "Lexical Resource")
+4. "grammatical_range_accuracy" (label: "Grammatical Range & Accuracy")
+
+Compute "overallBand" as the average of the 4 criteria rounded to the nearest 0.5.
+For each criterion, provide:
+- "descriptorSummary": 1 concise sentence matching official IELTS band descriptors for that band.
+- "strengths": specific things done well.
+- "mistakes": specific mistakes, gaps, or weaknesses found in the text.
+- "nextBandTip": actionable advice to reach the next 0.5–1.0 band higher.
+
 Return ONLY valid JSON matching this exact structure:
 {
   "wordCount": number,
   "repetitionWarning": boolean,
+  "overallBand": number,
+  "bandSummary": string,
+  "criteria": [
+    {
+      "criterion": "task_achievement" | "coherence_cohesion" | "lexical_resource" | "grammatical_range_accuracy",
+      "label": string,
+      "band": number,
+      "descriptorSummary": string,
+      "strengths": string[],
+      "mistakes": string[],
+      "nextBandTip": string
+    }
+  ],
   "strengths": string[],
   "missingDevelopment": string[],
   "guidingQuestions": string[],

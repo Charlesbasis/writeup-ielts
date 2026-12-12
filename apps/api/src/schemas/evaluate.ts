@@ -15,9 +15,27 @@ export const GrammarFixSchema = z.object({
   reason: z.string(),
 });
 
+export const CriterionFeedbackSchema = z.object({
+  criterion: z.enum([
+    "task_achievement",
+    "coherence_cohesion",
+    "lexical_resource",
+    "grammatical_range_accuracy",
+  ]),
+  label: z.string(),
+  band: z.number().min(0).max(9),
+  descriptorSummary: z.string(),
+  strengths: z.array(z.string()),
+  mistakes: z.array(z.string()),
+  nextBandTip: z.string(),
+});
+
 export const EvaluateResponseSchema = z.object({
   wordCount: z.number().int().nonnegative(),
   repetitionWarning: z.boolean(),
+  overallBand: z.number().min(0).max(9),
+  bandSummary: z.string(),
+  criteria: z.array(CriterionFeedbackSchema).length(4),
   strengths: z.array(z.string()),
   missingDevelopment: z.array(z.string()),
   guidingQuestions: z.array(z.string()),
@@ -25,4 +43,5 @@ export const EvaluateResponseSchema = z.object({
   xpEarned: z.number().int().nonnegative(),
 });
 
+export type CriterionFeedback = z.infer<typeof CriterionFeedbackSchema>;
 export type EvaluateResponse = z.infer<typeof EvaluateResponseSchema>;

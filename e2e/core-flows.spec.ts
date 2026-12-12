@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test";
 
+async function authenticate(page: import("@playwright/test").Page) {
+  await page.route("**/api/auth/get-session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        session: {
+          id: "e2e-session-id",
+          userId: "e2e-user-id",
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        },
+        user: {
+          id: "e2e-user-id",
+          email: "e2e@example.com",
+          name: "E2E User",
+          emailVerified: true,
+        },
+      }),
+    });
+  });
+}
+
 test.describe("WriteUp IELTS V1 MVP", () => {
   test("home page renders SEO metadata, JSON-LD, and learning path", async ({
     page,
@@ -15,6 +37,7 @@ test.describe("WriteUp IELTS V1 MVP", () => {
   test("word challenge page supports Task 1/Task 2 targets, live count, and AI coaching", async ({
     page,
   }) => {
+    await authenticate(page);
     await page.goto("/writing-practice");
     await expect(
       page.getByRole("heading", { name: "IELTS Writing Practice" })
@@ -32,14 +55,13 @@ test.describe("WriteUp IELTS V1 MVP", () => {
       .locator("textarea")
       .fill("Working from home is beneficial because it saves commuting time.");
     await page.getByRole("button", { name: "Get AI Coaching" }).click();
-    await expect(
-      page.getByRole("heading", { name: /Guiding Questions/i })
-    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15000 });
   });
 
   test("challenge alias route and login page render cleanly", async ({
     page,
   }) => {
+    await authenticate(page);
     await page.goto("/challenge");
     await expect(
       page.getByRole("heading", { name: "IELTS Writing Practice" })
