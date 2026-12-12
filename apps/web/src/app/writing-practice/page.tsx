@@ -449,6 +449,10 @@ export default function WordChallengePage() {
             rows={9}
             aria-label="Your IELTS response"
             placeholder="Continue writing from the starter sentence..."
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            autoComplete="off"
             className="w-full rounded-xl border border-slate-300 bg-white p-4 text-sm leading-relaxed text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
           />
 
