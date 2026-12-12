@@ -10,6 +10,8 @@ import {
 } from "@/lib/storage";
 import type { UserProgress } from "@/types/learning";
 
+const PROGRESS_SYNC_EVENT = "writeup:progress-updated";
+
 export function useUserProgress() {
   const [progress, setProgress] = useState<UserProgress>(DEFAULT_USER_PROGRESS);
   const [isHydrated, setIsHydrated] = useState(false);
@@ -17,6 +19,17 @@ export function useUserProgress() {
   useEffect(() => {
     setProgress(loadUserProgress());
     setIsHydrated(true);
+
+    const handleSync = () => {
+      setProgress(loadUserProgress());
+    };
+
+    window.addEventListener(PROGRESS_SYNC_EVENT, handleSync);
+    window.addEventListener("storage", handleSync);
+    return () => {
+      window.removeEventListener(PROGRESS_SYNC_EVENT, handleSync);
+      window.removeEventListener("storage", handleSync);
+    };
   }, []);
 
   const updateProgress = useCallback(
@@ -24,6 +37,7 @@ export function useUserProgress() {
       setProgress((prev) => {
         const next = updater(prev);
         saveUserProgress(next);
+        window.dispatchEvent(new Event(PROGRESS_SYNC_EVENT));
         return next;
       });
     },

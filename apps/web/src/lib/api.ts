@@ -13,9 +13,26 @@ export interface EvaluateWritingRequest {
   mode?: "task1" | "task2";
 }
 
+export interface CriterionFeedback {
+  criterion:
+    | "task_achievement"
+    | "coherence_cohesion"
+    | "lexical_resource"
+    | "grammatical_range_accuracy";
+  label: string;
+  band: number;
+  descriptorSummary: string;
+  strengths: string[];
+  mistakes: string[];
+  nextBandTip: string;
+}
+
 export interface EvaluateWritingResponse {
   wordCount: number;
   repetitionWarning: boolean;
+  overallBand: number;
+  bandSummary: string;
+  criteria: CriterionFeedback[];
   strengths: string[];
   missingDevelopment: string[];
   guidingQuestions: string[];
@@ -84,17 +101,35 @@ export async function generateLessonExercises(
   return (await response.json()) as GenerateLessonResponse;
 }
 
+export type Task1Type =
+  | "bar"
+  | "line"
+  | "pie"
+  | "table"
+  | "process"
+  | "map";
+
 export interface Task1ChartDatum {
   label: string;
   value: number;
 }
 
+export interface MapChange {
+  before: string;
+  after: string;
+}
+
 export interface GeneratedWordChallenge {
   mode: "task1" | "task2";
+  task1Type?: Task1Type;
   title: string;
   prompt: string;
   chartTitle?: string;
   chartData?: Task1ChartDatum[];
+  tableHeaders?: string[];
+  tableRows?: string[][];
+  processSteps?: string[];
+  mapChanges?: MapChange[];
 }
 
 export interface GenerateWordChallengeResponse {
@@ -103,12 +138,13 @@ export interface GenerateWordChallengeResponse {
 }
 
 export async function generateWordChallenge(
-  mode: "task1" | "task2"
+  mode: "task1" | "task2",
+  task1Type?: Task1Type
 ): Promise<GenerateWordChallengeResponse> {
   const response = await fetch(`${API_BASE_URL}/api/word-challenge/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({ mode, task1Type }),
   });
 
   if (!response.ok) {

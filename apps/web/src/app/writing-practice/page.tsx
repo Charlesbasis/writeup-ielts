@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { EvaluationModal } from "@/components/EvaluationModal";
 import { Task1Chart } from "@/components/Task1Chart";
 import {
   evaluateWriting,
@@ -385,8 +386,13 @@ export default function WordChallengePage() {
             <p className="mt-2 text-xs text-slate-600">{preset.instruction}</p>
             {mode === "task1" && (
               <Task1Chart
-                title={activeChallenge?.chartTitle}
+                title={activeChallenge?.chartTitle ?? "Task 1 Visual"}
+                task1Type={activeChallenge?.task1Type}
                 data={activeChallenge?.chartData}
+                tableHeaders={activeChallenge?.tableHeaders}
+                tableRows={activeChallenge?.tableRows}
+                processSteps={activeChallenge?.processSteps}
+                mapChanges={activeChallenge?.mapChanges}
               />
             )}
           </div>
@@ -494,94 +500,7 @@ export default function WordChallengePage() {
         </section>
 
         {result && (
-          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            {xpAwardedForRun && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">
-                <Trophy className="h-4 w-4 text-emerald-600" />
-                Target reached without repetition! +25 XP earned.
-              </div>
-            )}
-
-            {result.repetitionWarning && (
-              <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <span>
-                  Repetition detected: try expanding with concrete examples or
-                  contrasting viewpoints instead of repeating phrases.
-                </span>
-              </div>
-            )}
-
-            {result.guidingQuestions.length > 0 && (
-              <div>
-                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
-                  <Lightbulb className="h-4 w-4 text-amber-500" />
-                  Guiding Questions (click to insert a starter)
-                </h2>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {result.guidingQuestions.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => handleInsertHint(q)}
-                      className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-left text-xs font-medium text-sky-900 transition hover:bg-sky-100"
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {result.strengths.length > 0 && (
-              <div>
-                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  Strengths
-                </h2>
-                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700">
-                  {result.strengths.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {result.missingDevelopment.length > 0 && (
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  Areas to Develop
-                </h2>
-                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700">
-                  {result.missingDevelopment.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {result.grammarFixes.length > 0 && (
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  Grammar &amp; Style Suggestions
-                </h2>
-                <div className="mt-2 space-y-2">
-                  {result.grammarFixes.map((fix, idx) => (
-                    <div
-                      key={`${fix.original}-${idx}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
-                    >
-                      <p className="text-rose-700 line-through">{fix.original}</p>
-                      <p className="mt-0.5 font-bold text-emerald-700">
-                        {fix.suggestion}
-                      </p>
-                      <p className="mt-1 text-slate-600">{fix.reason}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
+          <EvaluationModal result={result} onClose={() => setResult(null)} />
         )}
       </div>
     </AppShell>

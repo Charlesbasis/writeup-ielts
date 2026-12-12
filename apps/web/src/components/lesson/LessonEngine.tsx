@@ -372,61 +372,46 @@ export function LessonEngine({
         )}
       </main>
 
-      {/* Bottom Action & Feedback Bar */}
-      <footer
-        className={`border-t px-4 py-5 transition-colors ${
-          feedback
-            ? feedback.isCorrect
-              ? "border-emerald-200 bg-emerald-50"
-              : "border-amber-200 bg-amber-50"
-            : "border-slate-200 bg-white"
-        }`}
-      >
-        <div className="mx-auto flex max-w-2xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          {feedback ? (
+      {/* Floating Duolingo-style Feedback Pop-up */}
+      {feedback && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-xs sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exercise Feedback"
+        >
+          <div
+            className={`w-full max-w-lg rounded-3xl border-2 p-6 shadow-2xl ${
+              feedback.isCorrect
+                ? "border-emerald-300 bg-emerald-50"
+                : "border-amber-300 bg-amber-50"
+            }`}
+          >
             <div className="flex items-start gap-3">
               {feedback.isCorrect ? (
-                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-emerald-600" />
               ) : (
-                <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                <XCircle className="mt-0.5 h-7 w-7 shrink-0 text-amber-600" />
               )}
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <p
-                  className={`text-sm font-extrabold ${
+                  className={`text-base font-extrabold ${
                     feedback.isCorrect ? "text-emerald-900" : "text-amber-900"
                   }`}
                 >
                   {feedback.message}
                 </p>
-                <p className="text-xs text-slate-700">
+                <p className="text-sm text-slate-700">
                   <span className="font-bold">Natural example:</span>{" "}
                   {feedback.naturalExample}
                 </p>
               </div>
             </div>
-          ) : (
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-              <span>
-                Exercise {currentIndex + 1} of {exercises.length}
-              </span>
-              {exerciseSource === "ai" ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
-                  <Sparkles className="h-3 w-3" />
-                  AI
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                  Standard
-                </span>
-              )}
-            </p>
-          )}
 
-          {feedback ? (
             <button
               type="button"
               onClick={handleContinue}
-              className={`w-full shrink-0 rounded-2xl border-b-4 px-8 py-3 text-sm font-extrabold text-white transition-colors sm:w-auto ${
+              className={`mt-5 w-full rounded-2xl border-b-4 px-8 py-3.5 text-sm font-extrabold uppercase tracking-wide text-white transition active:translate-y-0.5 active:border-b-0 ${
                 feedback.isCorrect
                   ? "border-emerald-700 bg-emerald-500 hover:bg-emerald-600"
                   : "border-amber-700 bg-amber-500 hover:bg-amber-600"
@@ -434,16 +419,37 @@ export function LessonEngine({
             >
               Continue
             </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!canCheck || isEvaluating}
-              onClick={handleCheck}
-              className="w-full shrink-0 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-8 py-3 text-sm font-extrabold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-400 sm:w-auto"
-            >
-              {isEvaluating ? "Checking..." : "Check"}
-            </button>
-          )}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Action Bar */}
+      <footer className="border-t border-slate-200 bg-white px-4 py-5">
+        <div className="mx-auto flex max-w-2xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+            <span>
+              Exercise {currentIndex + 1} of {exercises.length}
+            </span>
+            {exerciseSource === "ai" ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
+                <Sparkles className="h-3 w-3" />
+                AI
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                Standard
+              </span>
+            )}
+          </p>
+
+          <button
+            type="button"
+            disabled={!canCheck || isEvaluating}
+            onClick={handleCheck}
+            className="w-full shrink-0 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-8 py-3 text-sm font-extrabold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-400 sm:w-auto"
+          >
+            {isEvaluating ? "Checking..." : "Check"}
+          </button>
         </div>
       </footer>
     </div>
