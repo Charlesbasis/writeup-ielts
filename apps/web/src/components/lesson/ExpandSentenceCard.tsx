@@ -52,6 +52,10 @@ export function ExpandSentenceCard({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Rewrite and expand the sentence here..."
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="off"
+          autoComplete="off"
           className="w-full rounded-2xl border-2 border-slate-200 bg-white p-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none disabled:bg-slate-50"
         />
 
