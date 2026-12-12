@@ -40,17 +40,17 @@ export function StatusBar({ streak, xp, hearts }: StatusBarProps) {
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
-        <span className="text-lg font-extrabold tracking-tight text-emerald-600 md:hidden">
+      <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-3 sm:px-4">
+        <span className="truncate text-base font-extrabold tracking-tight text-emerald-600 sm:text-lg md:hidden">
           WriteUp IELTS
         </span>
         <div className="hidden text-sm font-semibold text-slate-500 md:block">
           IELTS Writing Path
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <div
-            className="flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-sm font-bold text-orange-600"
+            className="flex items-center gap-1 rounded-full bg-orange-50 px-2 py-1 text-xs font-bold text-orange-600 sm:gap-1.5 sm:px-3 sm:text-sm"
             title="Day Streak"
           >
             <Flame className="h-4 w-4 fill-orange-500 text-orange-500" />
