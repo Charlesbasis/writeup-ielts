@@ -38,6 +38,7 @@ export interface EvaluateWritingResponse {
   guidingQuestions: string[];
   grammarFixes: GrammarFix[];
   xpEarned: number;
+  isFallback?: boolean;
 }
 
 function resolveApiBaseUrl(): string {

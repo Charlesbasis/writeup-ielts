@@ -26,8 +26,38 @@ const ProgressSyncSchema = z.object({
   completedLessonIds: z.array(z.string()),
 });
 
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 20;
+type RateLimitTier = "guest" | "free" | "paid";
+
+const RATE_LIMIT_TIERS: Record<
+  RateLimitTier,
+  { maxRequests: number; windowMs: number; label: string }
+> = {
+  guest: {
+    maxRequests: 2,
+    windowMs: 24 * 60 * 60 * 1000,
+    label: "2 evaluations per day for guests",
+  },
+  free: {
+    maxRequests: 2,
+    windowMs: 30 * 24 * 60 * 60 * 1000,
+    label: "2 evaluations per month for free accounts",
+  },
+  paid: {
+    maxRequests: Infinity,
+    windowMs: 0,
+    label: "unlimited",
+  },
+};
+
+function getUserTier(user: unknown): RateLimitTier {
+  if (!user || typeof user !== "object") return "guest";
+  const record = user as { plan?: unknown; tier?: unknown };
+  const raw = record.plan ?? record.tier;
+  if (typeof raw === "string" && raw.toLowerCase() !== "free") {
+    return "paid";
+  }
+  return "free";
+}
 // In-memory and per-process. Use a shared store (e.g. Redis) when the API runs
 // on more than one instance.
 const RATE_LIMIT_PRUNE_THRESHOLD = 5_000;
@@ -61,22 +91,33 @@ function getClientKey(c: Context<{ Bindings: HttpBindings }>): string {
   return c.env.incoming.socket.remoteAddress ?? "anonymous";
 }
 
-function checkEvaluateRateLimit(key: string): boolean {
+function checkEvaluateRateLimit(
+  key: string,
+  tier: RateLimitTier
+): { allowed: boolean; retryAfterSeconds?: number } {
+  const config = RATE_LIMIT_TIERS[tier];
+  if (config.maxRequests === Infinity) {
+    return { allowed: true };
+  }
+
   const now = Date.now();
   pruneExpiredRateLimits(now);
   const entry = evaluateRateLimits.get(key);
   if (!entry || now > entry.resetAt) {
     evaluateRateLimits.set(key, {
       count: 1,
-      resetAt: now + RATE_LIMIT_WINDOW_MS,
+      resetAt: now + config.windowMs,
     });
-    return true;
+    return { allowed: true };
   }
-  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
+  if (entry.count >= config.maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
   }
   entry.count += 1;
-  return true;
+  return { allowed: true };
 }
 
 if (process.env.SENTRY_DSN?.trim()) {
@@ -235,10 +276,16 @@ app.post("/api/progress/sync", async (c) => {
 
 app.post("/api/evaluate", async (c) => {
   let rateKey: string;
+  let tier: RateLimitTier = "guest";
   if (auth) {
     try {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
-      rateKey = session?.user?.id ? `user:${session.user.id}` : getClientKey(c);
+      if (session?.user?.id) {
+        rateKey = `user:${session.user.id}`;
+        tier = getUserTier(session.user);
+      } else {
+        rateKey = getClientKey(c);
+      }
     } catch {
       rateKey = getClientKey(c);
     }
@@ -246,9 +293,15 @@ app.post("/api/evaluate", async (c) => {
     rateKey = getClientKey(c);
   }
 
-  if (!checkEvaluateRateLimit(rateKey)) {
+  const rateResult = checkEvaluateRateLimit(rateKey, tier);
+  if (!rateResult.allowed) {
+    if (rateResult.retryAfterSeconds) {
+      c.header("Retry-After", String(rateResult.retryAfterSeconds));
+    }
     return c.json(
-      { error: "Rate limit exceeded. Maximum 20 evaluations per hour." },
+      {
+        error: `Rate limit exceeded. Maximum ${RATE_LIMIT_TIERS[tier].label}.`,
+      },
       429
     );
   }

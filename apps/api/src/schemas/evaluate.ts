@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export const EvaluateRequestSchema = z.object({
-  prompt: z.string().min(1, "Prompt is required"),
-  userText: z.string().min(1, "User text is required"),
+  prompt: z.string().min(1, "Prompt is required").max(1500, "Prompt is too long"),
+  userText: z.string().min(1, "User text is required").max(6000, "Essay is too long"),
   targetWords: z.number().int().positive().max(1000),
   mode: z.enum(["task1", "task2"]).optional().default("task2"),
 });
@@ -41,6 +41,7 @@ export const EvaluateResponseSchema = z.object({
   guidingQuestions: z.array(z.string()),
   grammarFixes: z.array(GrammarFixSchema),
   xpEarned: z.number().int().nonnegative(),
+  isFallback: z.boolean().optional(),
 });
 
 export type CriterionFeedback = z.infer<typeof CriterionFeedbackSchema>;

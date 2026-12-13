@@ -38,6 +38,24 @@ test.describe("WriteUp IELTS V1 MVP", () => {
     page,
   }) => {
     await authenticate(page);
+    await page.route("**/api/evaluate", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          overallBand: 6.5,
+          summary: "Clear position with room for richer vocabulary.",
+          criteria: {
+            taskResponse: { band: 6.5, feedback: "Addresses the prompt directly." },
+            coherenceAndCohesion: { band: 6.5, feedback: "Logical flow." },
+            lexicalResource: { band: 6.0, feedback: "Good everyday vocabulary." },
+            grammaticalRangeAndAccuracy: { band: 6.5, feedback: "Mostly accurate sentences." },
+          },
+          suggestions: ["Expand your supporting example."],
+          grammarFixes: [],
+        }),
+      });
+    });
     await page.goto("/writing-practice");
     await expect(
       page.getByRole("heading", { name: "IELTS Writing Practice" })
