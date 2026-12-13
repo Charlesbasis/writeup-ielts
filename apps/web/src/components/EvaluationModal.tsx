@@ -160,7 +160,7 @@ export function EvaluationModal({ result, onClose }: EvaluationModalProps) {
           )}
 
           {/* Grammar Fixes if any */}
-          {result.grammarFixes.length > 0 && (
+          {(result.grammarFixes?.length ?? 0) > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-500">
                 Specific Grammar Corrections
