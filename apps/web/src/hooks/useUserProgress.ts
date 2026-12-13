@@ -8,14 +8,27 @@ import {
   loadUserProgress,
   saveUserProgress,
 } from "@/lib/storage";
-import { hasSyncedUser, syncProgressToServer } from "@/lib/sync";
+import { authClient } from "@/lib/auth-client";
+import {
+  hasSyncedUser,
+  syncLocalProgressOnce,
+  syncProgressToServer,
+} from "@/lib/sync";
 import type { UserProgress } from "@/types/learning";
 
 const PROGRESS_SYNC_EVENT = "writeup:progress-updated";
 
 export function useUserProgress() {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user?.id;
   const [progress, setProgress] = useState<UserProgress>(DEFAULT_USER_PROGRESS);
   const [isHydrated, setIsHydrated] = useState(false);
+
+  useEffect(() => {
+    if (userId) {
+      void syncLocalProgressOnce(userId);
+    }
+  }, [userId]);
 
   useEffect(() => {
     setProgress(loadUserProgress());
@@ -49,7 +62,7 @@ export function useUserProgress() {
         const next = updater(prev);
         saveUserProgress(next);
         window.dispatchEvent(new Event(PROGRESS_SYNC_EVENT));
-        if (hasSyncedUser()) {
+        if (userId || hasSyncedUser()) {
           if (syncTimerRef.current) {
             clearTimeout(syncTimerRef.current);
           }
@@ -60,7 +73,7 @@ export function useUserProgress() {
         return next;
       });
     },
-    []
+    [userId]
   );
 
   const completeLesson = useCallback(
