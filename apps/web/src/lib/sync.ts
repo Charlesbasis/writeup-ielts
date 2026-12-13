@@ -7,6 +7,35 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "") ??
   "http://localhost:3001";
 
+export async function syncProgressToServer(
+  progress: UserProgress
+): Promise<UserProgress | null> {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/progress/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(progress),
+    });
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = (await res.json()) as { progress?: UserProgress };
+    return data.progress ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasSyncedUser(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(window.localStorage.getItem(SYNCED_USER_KEY));
+}
+
 export async function syncLocalProgressOnce(userId: string): Promise<void> {
   if (typeof window === "undefined") return;
 
@@ -16,21 +45,12 @@ export async function syncLocalProgressOnce(userId: string): Promise<void> {
     }
 
     const localProgress = loadUserProgress();
-    const res = await fetch(`${API_BASE_URL}/api/progress/sync`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(localProgress),
-    });
-
-    if (!res.ok) {
+    const synced = await syncProgressToServer(localProgress);
+    if (!synced) {
       return;
     }
 
-    const data = (await res.json()) as { progress?: UserProgress };
-    if (data.progress) {
-      saveUserProgress(data.progress);
-    }
+    saveUserProgress(synced);
     window.localStorage.setItem(SYNCED_USER_KEY, userId);
   } catch {
     // Keep local progress intact if sync fails

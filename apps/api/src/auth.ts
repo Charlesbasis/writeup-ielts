@@ -130,7 +130,8 @@ export const auth = db
         useSecureCookies: process.env.NODE_ENV === "production",
         defaultCookieAttributes: {
           httpOnly: true,
-          sameSite: "lax",
+          sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+          secure: process.env.NODE_ENV === "production",
         },
         ipAddress: {
           ipAddressHeaders: ["x-forwarded-for", "x-real-ip", "cf-connecting-ip"],
