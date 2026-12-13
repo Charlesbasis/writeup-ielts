@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import * as Sentry from "@sentry/node";
+import * as Sentry from "@sentry/bun";
 import {
   EvaluateResponseSchema,
   type EvaluateRequest,
