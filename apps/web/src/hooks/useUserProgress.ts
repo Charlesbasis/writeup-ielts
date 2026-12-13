@@ -23,11 +23,22 @@ export function useUserProgress() {
   const userId = session?.user?.id;
   const [progress, setProgress] = useState<UserProgress>(DEFAULT_USER_PROGRESS);
   const [isHydrated, setIsHydrated] = useState(false);
+  const localMutationVersionRef = useRef(0);
 
   useEffect(() => {
-    if (userId) {
-      void syncLocalProgressOnce(userId);
-    }
+    if (!userId) return;
+    let cancelled = false;
+    const versionAtStart = localMutationVersionRef.current;
+
+    void syncLocalProgressOnce(userId).then(() => {
+      if (cancelled) return;
+      if (localMutationVersionRef.current !== versionAtStart) return;
+      setProgress(loadUserProgress());
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
   useEffect(() => {
@@ -58,6 +69,7 @@ export function useUserProgress() {
 
   const updateProgress = useCallback(
     (updater: (prev: UserProgress) => UserProgress) => {
+      localMutationVersionRef.current += 1;
       setProgress((prev) => {
         const next = updater(prev);
         saveUserProgress(next);
