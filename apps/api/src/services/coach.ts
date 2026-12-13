@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import * as Sentry from "@sentry/node";
 import {
   EvaluateResponseSchema,
   type EvaluateRequest,
@@ -133,6 +134,7 @@ function buildFallbackEvaluation(input: EvaluateRequest): EvaluateResponse {
         ],
     grammarFixes: [],
     xpEarned: meetsTarget ? 15 : 10,
+    isFallback: true,
   };
 }
 
@@ -211,12 +213,21 @@ Return ONLY valid JSON matching this exact structure:
       return buildFallbackEvaluation(input);
     }
 
+    const avgBand =
+      parsed.data.criteria.reduce((sum, c) => sum + c.band, 0) /
+      parsed.data.criteria.length;
+    const overallBand = Math.round(avgBand * 2) / 2;
+
     return {
       ...parsed.data,
+      overallBand,
       wordCount,
       repetitionWarning: parsed.data.repetitionWarning || repetitionWarning,
+      isFallback: false,
     };
-  } catch {
+  } catch (err) {
+    console.error("[evaluateWriting] AI evaluation failed:", err);
+    Sentry.captureException(err);
     return buildFallbackEvaluation(input);
   }
 }
