@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_USER_PROGRESS,
   MAX_HEARTS,
@@ -8,6 +8,7 @@ import {
   loadUserProgress,
   saveUserProgress,
 } from "@/lib/storage";
+import { hasSyncedUser, syncProgressToServer } from "@/lib/sync";
 import type { UserProgress } from "@/types/learning";
 
 const PROGRESS_SYNC_EVENT = "writeup:progress-updated";
@@ -32,12 +33,30 @@ export function useUserProgress() {
     };
   }, []);
 
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, []);
+
   const updateProgress = useCallback(
     (updater: (prev: UserProgress) => UserProgress) => {
       setProgress((prev) => {
         const next = updater(prev);
         saveUserProgress(next);
         window.dispatchEvent(new Event(PROGRESS_SYNC_EVENT));
+        if (hasSyncedUser()) {
+          if (syncTimerRef.current) {
+            clearTimeout(syncTimerRef.current);
+          }
+          syncTimerRef.current = setTimeout(() => {
+            void syncProgressToServer(next);
+          }, 500);
+        }
         return next;
       });
     },
