@@ -152,23 +152,33 @@ export async function evaluateWriting(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const isTask1 = input.mode === "task1";
+    const minWords = isTask1 ? 150 : 250;
     const taskGuidance = isTask1
-      ? "This is an IELTS Academic Writing Task 1 report. Focus on whether the student included a clear overview of main trends/features, highlighted key comparisons with specific data, and maintained an objective, factual tone without personal opinions."
-      : "This is an IELTS Writing Task 2 essay. Help them overcome low word counts by developing ideas naturally (Why, How, Consequences, Examples) rather than repeating words.";
-    const systemInstruction = `You are an official IELTS Writing examiner and encouraging coach. Evaluate the student's response using official IELTS Writing band descriptors (0 to 9 in 0.5 increments).
+      ? `This is an IELTS Academic Writing Task 1 report (official minimum: ${minWords} words). Check for a clear overview of main trends/features, accurate key comparisons with specific data, and an objective, factual tone without personal opinions. Penalize Task Achievement if under ${minWords} words or missing an overview.`
+      : `This is an IELTS Writing Task 2 essay (official minimum: ${minWords} words). Check that all parts of the prompt are addressed with a clear position, well-developed arguments (Why, How, Consequences, Examples), and logical paragraphing. Penalize Task Response if under ${minWords} words or ideas are underdeveloped.`;
+    const systemInstruction = `You are a strict, calibrated official IELTS Writing examiner. Do NOT inflate scores—most learners who make frequent grammar/lexical errors, repeat ideas, lack a clear overview (Task 1), or under-develop arguments (Task 2) are Band 5, NOT Band 6.
+
 ${taskGuidance}
-Score all 4 official IELTS criteria:
+
+Score all 4 official IELTS criteria using WHOLE BANDS ONLY (integers 0 to 9), calibrated strictly to these official anchors:
+- Band 4: Minimal/tangential response; no clear progression; basic/repetitive vocabulary; very frequent grammar errors that often impede meaning.
+- Band 5: Partially addresses task (or missing overview in Task 1 / underdeveloped or repetitive ideas in Task 2); inadequate/inaccurate/mechanical linking; limited vocabulary with noticeable spelling/word-choice errors; attempts complex sentences but they are usually faulty, frequent basic errors.
+- Band 6: Addresses all parts of the task (even if unevenly) with a relevant position/overview; coherent overall progression though cohesion may be faulty/mechanical; adequate vocabulary with some inaccuracy; mix of simple and complex structures with errors that rarely reduce communication.
+- Band 7: Covers all requirements with clear overview/position and well-extended ideas; logical progression with varied cohesive devices; sufficient, less common lexis with occasional errors; variety of complex structures with frequent error-free sentences.
+- Band 8+: Full, well-developed, precise, natural, and largely error-free.
+
+Criteria:
 1. "task_achievement" (label: "${isTask1 ? "Task Achievement" : "Task Response"}")
 2. "coherence_cohesion" (label: "Coherence & Cohesion")
 3. "lexical_resource" (label: "Lexical Resource")
 4. "grammatical_range_accuracy" (label: "Grammatical Range & Accuracy")
 
-Compute "overallBand" as the average of the 4 criteria rounded to the nearest 0.5.
+Compute "overallBand" as the exact mean of the 4 whole-band criteria rounded to the nearest 0.5 (e.g. 6.25 -> 6.5, 6.75 -> 7.0).
 For each criterion, provide:
 - "descriptorSummary": 1 concise sentence matching official IELTS band descriptors for that band.
 - "strengths": specific things done well.
 - "mistakes": specific mistakes, gaps, or weaknesses found in the text.
-- "nextBandTip": actionable advice to reach the next 0.5–1.0 band higher.
+- "nextBandTip": actionable advice to reach the next band higher.
 
 Return ONLY valid JSON matching this exact structure:
 {
@@ -200,6 +210,7 @@ Return ONLY valid JSON matching this exact structure:
       config: {
         systemInstruction,
         responseMimeType: "application/json",
+        temperature: 0.1,
       },
     });
 
@@ -213,13 +224,18 @@ Return ONLY valid JSON matching this exact structure:
       return buildFallbackEvaluation(input);
     }
 
+    const normalizedCriteria = parsed.data.criteria.map((c) => ({
+      ...c,
+      band: Math.min(9, Math.max(0, Math.round(c.band))),
+    }));
     const avgBand =
-      parsed.data.criteria.reduce((sum, c) => sum + c.band, 0) /
-      parsed.data.criteria.length;
+      normalizedCriteria.reduce((sum, c) => sum + c.band, 0) /
+      normalizedCriteria.length;
     const overallBand = Math.round(avgBand * 2) / 2;
 
     return {
       ...parsed.data,
+      criteria: normalizedCriteria,
       overallBand,
       wordCount,
       repetitionWarning: parsed.data.repetitionWarning || repetitionWarning,
