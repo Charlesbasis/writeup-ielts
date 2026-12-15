@@ -3,6 +3,7 @@ import { GoogleTagManager } from "@next/third-parties/google";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { Analytics } from "@/components/Analytics";
+import { PaddleCheckoutListener } from "@/components/PaddleCheckoutListener";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Analytics />
         <ServiceWorkerRegister />
         <PwaInstallPrompt />
+        <PaddleCheckoutListener />
       </body>
     </html>
   );

@@ -12,7 +12,20 @@ import { userProgress } from "./db/schema";
 import { EvaluateRequestSchema } from "./schemas/evaluate";
 import { GenerateLessonRequestSchema } from "./schemas/lesson";
 import { GenerateWordChallengeRequestSchema } from "./schemas/wordChallenge";
+import {
+  createCheckoutSession,
+  createPortalSession,
+  handlePaddleWebhook,
+} from "./services/billing";
 import { evaluateWriting } from "./services/coach";
+import {
+  getOrCreateGuestSubjectKey,
+  getUsageSummary,
+  refundEvaluationQuota,
+  reserveEvaluationQuota,
+  resolveUserTier,
+  type QuotaTier,
+} from "./services/quota";
 import { generateLessonExercises } from "./services/lessonGenerator";
 import { generateWordChallenge } from "./services/wordChallengeGenerator";
 
@@ -274,38 +287,87 @@ app.post("/api/progress/sync", async (c) => {
   return c.json({ progress: updated[0] }, 200);
 });
 
-app.post("/api/evaluate", async (c) => {
-  let rateKey: string;
-  let tier: RateLimitTier = "guest";
+app.get("/api/usage", async (c) => {
+  let subjectKey: string;
+  let tier: QuotaTier = "guest";
+
   if (auth) {
     try {
       const session = await auth.api.getSession({ headers: c.req.raw.headers });
       if (session?.user?.id) {
-        rateKey = `user:${session.user.id}`;
-        tier = getUserTier(session.user);
+        subjectKey = `user:${session.user.id}`;
+        tier = await resolveUserTier(session.user.id);
       } else {
-        rateKey = getClientKey(c);
+        subjectKey = getOrCreateGuestSubjectKey(c);
       }
     } catch {
-      rateKey = getClientKey(c);
+      subjectKey = getOrCreateGuestSubjectKey(c);
     }
   } else {
-    rateKey = getClientKey(c);
+    subjectKey = getOrCreateGuestSubjectKey(c);
   }
 
-  const rateResult = checkEvaluateRateLimit(rateKey, tier);
-  if (!rateResult.allowed) {
-    if (rateResult.retryAfterSeconds) {
-      c.header("Retry-After", String(rateResult.retryAfterSeconds));
-    }
-    return c.json(
-      {
-        error: `Rate limit exceeded. Maximum ${RATE_LIMIT_TIERS[tier].label}.`,
-      },
-      429
+  const summary = await getUsageSummary(subjectKey, tier);
+  return c.json(summary, 200);
+});
+
+app.post("/api/billing/checkout", async (c) => {
+  if (!auth) {
+    return c.json({ error: "Authentication is not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  try {
+    const result = await createCheckoutSession(
+      session.user.id,
+      session.user.email,
     );
+    return c.json(result, 200);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Checkout failed";
+    return c.json({ error: message }, 500);
+  }
+});
+
+app.post("/api/billing/portal", async (c) => {
+  if (!auth) {
+    return c.json({ error: "Authentication is not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
   }
 
+  try {
+    const result = await createPortalSession(session.user.id);
+    return c.json(result, 200);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Portal failed";
+    return c.json({ error: message }, 400);
+  }
+});
+
+app.post("/api/billing/webhook", async (c) => {
+  const signature = c.req.header("paddle-signature");
+  if (!signature) {
+    return c.json({ error: "Missing Paddle-Signature header" }, 400);
+  }
+
+  const rawBody = await c.req.text();
+  try {
+    const result = await handlePaddleWebhook(rawBody, signature);
+    return c.json({ received: true, ...result }, 200);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Webhook verification failed";
+    return c.json({ error: message }, 400);
+  }
+});
+
+app.post("/api/evaluate", async (c) => {
   let body: unknown;
   try {
     body = await c.req.json();
@@ -324,8 +386,54 @@ app.post("/api/evaluate", async (c) => {
     );
   }
 
-  const evaluation = await evaluateWriting(parsed.data);
-  return c.json(evaluation, 200);
+  let subjectKey: string;
+  let tier: QuotaTier = "guest";
+  if (auth) {
+    try {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (session?.user?.id) {
+        subjectKey = `user:${session.user.id}`;
+        tier = await resolveUserTier(session.user.id);
+      } else {
+        subjectKey = getOrCreateGuestSubjectKey(c);
+      }
+    } catch {
+      subjectKey = getOrCreateGuestSubjectKey(c);
+    }
+  } else {
+    subjectKey = getOrCreateGuestSubjectKey(c);
+  }
+
+  const reservation = await reserveEvaluationQuota(subjectKey, tier);
+  if (!reservation.allowed) {
+    return c.json(
+      {
+        error: "Evaluation quota exceeded, please click Upgrade to Pro.",
+        code: "QUOTA_EXCEEDED",
+        tier: reservation.tier,
+        limit: reservation.limit,
+        remaining: 0,
+        resetAt: reservation.resetAt,
+      },
+      429
+    );
+  }
+
+  try {
+    const evaluation = await evaluateWriting(parsed.data);
+    const isFallback =
+      !process.env.GEMINI_API_KEY ||
+      ("source" in evaluation && evaluation.source === "fallback");
+    if (isFallback && reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
+    return c.json(evaluation, 200);
+  } catch (err) {
+    if (reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
+    throw err;
+  }
 });
 
 app.post("/api/lessons/generate", async (c) => {

@@ -59,20 +59,94 @@ function resolveApiBaseUrl(): string {
 
 const API_BASE_URL = resolveApiBaseUrl();
 
+export class RateLimitError extends Error {
+  status = 429 as const;
+  tier?: "guest" | "free" | "paid";
+  limit?: number;
+  resetAt?: string;
+
+  constructor(
+    message: string,
+    details?: { tier?: "guest" | "free" | "paid"; limit?: number; resetAt?: string }
+  ) {
+    super(message);
+    this.name = "RateLimitError";
+    this.tier = details?.tier;
+    this.limit = details?.limit;
+    this.resetAt = details?.resetAt;
+  }
+}
+
 export async function evaluateWriting(
   payload: EvaluateWritingRequest
 ): Promise<EvaluateWritingResponse> {
   const response = await fetch(`${API_BASE_URL}/api/evaluate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
+
+  if (response.status === 429) {
+    let details: { error?: string; tier?: "guest" | "free" | "paid"; limit?: number; resetAt?: string } = {};
+    try {
+      details = (await response.json()) as typeof details;
+    } catch {
+      // ignore non-JSON 429 body
+    }
+    throw new RateLimitError(
+      details.error ?? "Evaluation limit reached.",
+      { tier: details.tier, limit: details.limit, resetAt: details.resetAt }
+    );
+  }
 
   if (!response.ok) {
     throw new Error(`API error: ${response.status}`);
   }
 
   return (await response.json()) as EvaluateWritingResponse;
+}
+
+export interface UsageInfo {
+  tier: "guest" | "free" | "paid";
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  resetAt: string;
+}
+
+export async function getUsage(): Promise<UsageInfo> {
+  const response = await fetch(`${API_BASE_URL}/api/usage`, {
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(`API error: ${response.status}`);
+  }
+  return (await response.json()) as UsageInfo;
+}
+
+export async function createCheckoutSession(): Promise<{ checkoutUrl: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/billing/checkout`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error || `API error: ${response.status}`);
+  }
+  return (await response.json()) as { checkoutUrl: string };
+}
+
+export async function createPortalSession(): Promise<{ portalUrl: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/billing/portal`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error || `API error: ${response.status}`);
+  }
+  return (await response.json()) as { portalUrl: string };
 }
 
 export interface GenerateLessonRequest {
