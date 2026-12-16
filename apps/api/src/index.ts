@@ -39,100 +39,6 @@ const ProgressSyncSchema = z.object({
   completedLessonIds: z.array(z.string()),
 });
 
-type RateLimitTier = "guest" | "free" | "paid";
-
-const RATE_LIMIT_TIERS: Record<
-  RateLimitTier,
-  { maxRequests: number; windowMs: number; label: string }
-> = {
-  guest: {
-    maxRequests: 2,
-    windowMs: 24 * 60 * 60 * 1000,
-    label: "2 evaluations per day for guests",
-  },
-  free: {
-    maxRequests: 2,
-    windowMs: 30 * 24 * 60 * 60 * 1000,
-    label: "2 evaluations per month for free accounts",
-  },
-  paid: {
-    maxRequests: Infinity,
-    windowMs: 0,
-    label: "unlimited",
-  },
-};
-
-function getUserTier(user: unknown): RateLimitTier {
-  if (!user || typeof user !== "object") return "guest";
-  const record = user as { plan?: unknown; tier?: unknown };
-  const raw = record.plan ?? record.tier;
-  if (typeof raw === "string" && raw.toLowerCase() !== "free") {
-    return "paid";
-  }
-  return "free";
-}
-// In-memory and per-process. Use a shared store (e.g. Redis) when the API runs
-// on more than one instance.
-const RATE_LIMIT_PRUNE_THRESHOLD = 5_000;
-// Only trust X-Forwarded-For when a reverse proxy is known to set it;
-// otherwise clients can spoof the header and bypass the limit.
-const TRUST_PROXY = process.env.TRUST_PROXY === "true";
-const evaluateRateLimits = new Map<string, { count: number; resetAt: number }>();
-
-function pruneExpiredRateLimits(now: number): void {
-  if (evaluateRateLimits.size < RATE_LIMIT_PRUNE_THRESHOLD) {
-    return;
-  }
-  for (const [key, entry] of evaluateRateLimits) {
-    if (entry.resetAt <= now) {
-      evaluateRateLimits.delete(key);
-    }
-  }
-}
-
-function getClientKey(c: Context<{ Bindings: HttpBindings }>): string {
-  if (TRUST_PROXY) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) {
-      return forwarded;
-    }
-    const realIp = c.req.header("x-real-ip")?.trim();
-    if (realIp) {
-      return realIp;
-    }
-  }
-  return c.env.incoming.socket.remoteAddress ?? "anonymous";
-}
-
-function checkEvaluateRateLimit(
-  key: string,
-  tier: RateLimitTier
-): { allowed: boolean; retryAfterSeconds?: number } {
-  const config = RATE_LIMIT_TIERS[tier];
-  if (config.maxRequests === Infinity) {
-    return { allowed: true };
-  }
-
-  const now = Date.now();
-  pruneExpiredRateLimits(now);
-  const entry = evaluateRateLimits.get(key);
-  if (!entry || now > entry.resetAt) {
-    evaluateRateLimits.set(key, {
-      count: 1,
-      resetAt: now + config.windowMs,
-    });
-    return { allowed: true };
-  }
-  if (entry.count >= config.maxRequests) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
-    };
-  }
-  entry.count += 1;
-  return { allowed: true };
-}
-
 if (process.env.SENTRY_DSN?.trim()) {
   Sentry.init({
     dsn: process.env.SENTRY_DSN.trim(),
@@ -367,6 +273,29 @@ app.post("/api/billing/webhook", async (c) => {
   }
 });
 
+async function resolveQuotaSubject(c: Context<{ Bindings: HttpBindings }>): Promise<{
+  subjectKey: string;
+  tier: QuotaTier;
+}> {
+  if (auth) {
+    try {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (session?.user?.id) {
+        return {
+          subjectKey: `user:${session.user.id}`,
+          tier: await resolveUserTier(session.user.id),
+        };
+      }
+    } catch {
+      // Fall through to guest subject key
+    }
+  }
+  return {
+    subjectKey: getOrCreateGuestSubjectKey(c),
+    tier: "guest",
+  };
+}
+
 app.post("/api/evaluate", async (c) => {
   let body: unknown;
   try {
@@ -386,23 +315,7 @@ app.post("/api/evaluate", async (c) => {
     );
   }
 
-  let subjectKey: string;
-  let tier: QuotaTier = "guest";
-  if (auth) {
-    try {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers });
-      if (session?.user?.id) {
-        subjectKey = `user:${session.user.id}`;
-        tier = await resolveUserTier(session.user.id);
-      } else {
-        subjectKey = getOrCreateGuestSubjectKey(c);
-      }
-    } catch {
-      subjectKey = getOrCreateGuestSubjectKey(c);
-    }
-  } else {
-    subjectKey = getOrCreateGuestSubjectKey(c);
-  }
+  const { subjectKey, tier } = await resolveQuotaSubject(c);
 
   const reservation = await reserveEvaluationQuota(subjectKey, tier);
   if (!reservation.allowed) {
@@ -455,11 +368,34 @@ app.post("/api/lessons/generate", async (c) => {
     );
   }
 
-  const exercises = await generateLessonExercises(parsed.data);
-  return c.json({
-    exercises,
-    source: exercises ? "ai" : "fallback",
-  });
+  const { subjectKey, tier } = await resolveQuotaSubject(c);
+  const reservation = await reserveEvaluationQuota(subjectKey, tier);
+  if (!reservation.allowed) {
+    return c.json(
+      {
+        error: "Evaluation quota exceeded, please click Upgrade to Pro.",
+        code: "QUOTA_EXCEEDED",
+        tier: reservation.tier,
+        limit: reservation.limit,
+        remaining: 0,
+        resetAt: reservation.resetAt,
+      },
+      429
+    );
+  }
+
+  try {
+    const exercises = await generateLessonExercises(parsed.data);
+    return c.json({
+      exercises,
+      source: exercises ? "ai" : "fallback",
+    });
+  } catch (err) {
+    if (reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
+    throw err;
+  }
 });
 
 app.post("/api/word-challenge/generate", async (c) => {

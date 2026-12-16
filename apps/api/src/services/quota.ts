@@ -57,14 +57,19 @@ function verifySignedGuestId(cookieValue: string): string | null {
 }
 
 export function getClientIp(c: Context): string {
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+  if (process.env.TRUST_PROXY === "true") {
+    const forwarded = c.req.header("x-forwarded-for");
+    if (forwarded) {
+      const first = forwarded.split(",")[0]?.trim();
+      if (first) return first;
+    }
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (realIp) return realIp;
   }
-  const realIp = c.req.header("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  return "unknown";
+  const remoteAddress = (
+    c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined
+  )?.incoming?.socket?.remoteAddress;
+  return remoteAddress ?? "unknown";
 }
 
 export function getOrCreateGuestSubjectKey(c: Context): string {
