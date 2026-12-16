@@ -10,7 +10,8 @@ import {
 import { MultipleChoiceCard } from "@/components/lesson/MultipleChoiceCard";
 import { TapToBuildCard } from "@/components/lesson/TapToBuildCard";
 import { useUserProgress } from "@/hooks/useUserProgress";
-import { evaluateWriting, generateLessonExercises } from "@/lib/api";
+import { evaluateWriting, generateLessonExercises, RateLimitError } from "@/lib/api";
+import { UsageBanner } from "@/components/UsageBanner";
 import type { Exercise, Lesson } from "@/types/learning";
 
 interface LessonEngineProps {
@@ -42,6 +43,8 @@ export function LessonEngine({
   const [expandedText, setExpandedText] = useState("");
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
+  const [rateLimited, setRateLimited] = useState(false);
   const [mistakeCount, setMistakeCount] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
 
@@ -161,12 +164,14 @@ export function LessonEngine({
     const meetsMin = words >= currentExercise.minWords;
 
     setIsEvaluating(true);
+    setRateLimited(false);
     try {
       const evaluation = await evaluateWriting({
         prompt: `${currentExercise.prompt} Base sentence: "${currentExercise.baseSentence}"`,
         userText: expandedText,
         targetWords: currentExercise.minWords,
       });
+      setUsageRefreshKey((k) => k + 1);
 
       const coachTip =
         evaluation.missingDevelopment[0] ??
@@ -179,7 +184,11 @@ export function LessonEngine({
         message: coachTip,
         naturalExample: currentExercise.naturalExample,
       });
-    } catch {
+    } catch (err) {
+      if (err instanceof RateLimitError) {
+        setRateLimited(true);
+        setUsageRefreshKey((k) => k + 1);
+      }
       setFeedback({
         isCorrect: meetsMin,
         message: meetsMin
@@ -291,6 +300,9 @@ export function LessonEngine({
           </div>
         </div>
       </header>
+      <div className="mx-auto w-full max-w-2xl px-4 pt-4">
+        <UsageBanner refreshKey={usageRefreshKey} rateLimited={rateLimited} />
+      </div>
 
       {/* Active Exercise */}
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-4 py-8">

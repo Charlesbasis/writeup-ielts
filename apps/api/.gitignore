@@ -1,3 +1,5 @@
 # env files (ignore all by default, allow safe templates)
 .env*
 !.env.example
+
+CLAUDE.md

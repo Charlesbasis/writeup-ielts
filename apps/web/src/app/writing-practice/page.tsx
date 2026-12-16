@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -18,12 +19,17 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { EvaluationModal } from "@/components/EvaluationModal";
 import { Task1Chart } from "@/components/Task1Chart";
+import { UsageBanner } from "@/components/UsageBanner";
 import {
+  createCheckoutSession,
   evaluateWriting,
   generateWordChallenge,
+  RateLimitError,
   type EvaluateWritingResponse,
   type GeneratedWordChallenge,
 } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
+import { openCheckout } from "@/lib/paddle";
 import { trackEvent } from "@/lib/analytics";
 import {
   getTodayDateString,
@@ -94,7 +100,11 @@ export default function WordChallengePage() {
   const [mode, setMode] = useState<ChallengeMode>("task1");
   const [userText, setUserText] = useState("");
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
+  const { data: session } = authClient.useSession();
+  const [rateLimited, setRateLimited] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
   const [result, setResult] = useState<EvaluateWritingResponse | null>(null);
   const [xpAwardedForRun, setXpAwardedForRun] = useState(false);
   const [activeChallenge, setActiveChallenge] =
@@ -147,7 +157,8 @@ export default function WordChallengePage() {
         return prev - 1;
       });
     }, 1000);
-    return () => window.clearInterval(interval);
+
+  return () => window.clearInterval(interval);
   }, [isTimerRunning]);
 
   function useStandardChallenge() {
@@ -199,6 +210,7 @@ export default function WordChallengePage() {
 
     setIsEvaluating(true);
     setError(null);
+    setRateLimited(false);
     trackEvent("ai_coach_requested", { targetWords, wordCount });
 
     try {
@@ -209,6 +221,7 @@ export default function WordChallengePage() {
         mode,
       });
       setResult(response);
+      setUsageRefreshKey((k) => k + 1);
       trackEvent("word_challenge_submitted", {
         targetWords,
         wordCount: response.wordCount,
@@ -236,6 +249,10 @@ export default function WordChallengePage() {
         setXpAwardedForRun(true);
       }
     } catch (err) {
+      if (err instanceof RateLimitError) {
+        setRateLimited(true);
+        setUsageRefreshKey((k) => k + 1);
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -246,9 +263,28 @@ export default function WordChallengePage() {
     }
   }
 
+  async function handleUpgrade() {
+    setUpgrading(true);
+    try {
+      const { checkoutUrl } = await createCheckoutSession();
+      await openCheckout(checkoutUrl, () => {
+        setRateLimited(false);
+        setError(null);
+        setUsageRefreshKey((k) => k + 1);
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not start checkout."
+      );
+    } finally {
+      setUpgrading(false);
+    }
+  }
+
   return (
     <AppShell>
       <div className="space-y-6">
+        <UsageBanner refreshKey={usageRefreshKey} rateLimited={rateLimited} />
         <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
@@ -463,8 +499,27 @@ export default function WordChallengePage() {
           />
 
           {error && (
-            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {error}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <span>{error}</span>
+              {rateLimited &&
+                (session?.user ? (
+                  <button
+                    type="button"
+                    onClick={handleUpgrade}
+                    disabled={upgrading}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                  >
+                    {upgrading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Upgrade to Pro
+                  </button>
+                ) : (
+                  <Link
+                    href="/auth"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                  >
+                    Sign in to Upgrade
+                  </Link>
+                ))}
             </div>
           )}
 

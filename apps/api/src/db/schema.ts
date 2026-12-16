@@ -2,9 +2,11 @@ import {
   boolean,
   int,
   json,
+  mysqlEnum,
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 
@@ -83,3 +85,53 @@ export const mistakeLogs = mysqlTable("mistake_logs", {
   userAnswer: text("user_answer").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const userSubscriptions = mysqlTable("user_subscriptions", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 })
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tier: mysqlEnum("tier", ["free", "paid"]).notNull().default("free"),
+  status: mysqlEnum("status", ["active", "canceled", "past_due", "trialing"])
+    .notNull()
+    .default("active"),
+  provider: varchar("provider", { length: 32 }),
+  providerCustomerId: varchar("provider_customer_id", { length: 255 }),
+  providerSubscriptionId: varchar("provider_subscription_id", { length: 255 }),
+  providerPriceId: varchar("provider_price_id", { length: 255 }),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const paymentEvents = mysqlTable("payment_events", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  provider: varchar("provider", { length: 32 }).notNull(),
+  providerEventId: varchar("provider_event_id", { length: 255 })
+    .notNull()
+    .unique(),
+  eventType: varchar("event_type", { length: 128 }).notNull(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, {
+    onDelete: "set null",
+  }),
+  processedAt: timestamp("processed_at").notNull().defaultNow(),
+});
+
+export const evaluationUsage = mysqlTable(
+  "evaluation_usage",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    subjectKey: varchar("subject_key", { length: 128 }).notNull(),
+    periodKey: varchar("period_key", { length: 16 }).notNull(),
+    count: int("count").notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("evaluation_usage_subject_period_idx").on(
+      table.subjectKey,
+      table.periodKey,
+    ),
+  ],
+);
