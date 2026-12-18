@@ -20,10 +20,13 @@ export function getPaddle(): Promise<Paddle | undefined> {
       environment,
       token,
       eventCallback(data) {
-        if (data.name === "checkout.completed" && onCheckoutCompleted) {
-          const cb = onCheckoutCompleted;
-          onCheckoutCompleted = null;
-          cb();
+        if (data.name === "checkout.completed") {
+          window.dispatchEvent(new CustomEvent("paddle:checkout-completed"));
+          if (onCheckoutCompleted) {
+            const cb = onCheckoutCompleted;
+            onCheckoutCompleted = null;
+            cb();
+          }
         }
       },
     }).catch(() => {
