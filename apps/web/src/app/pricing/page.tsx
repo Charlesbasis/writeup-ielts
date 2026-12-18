@@ -52,6 +52,21 @@ const PLANS = [
     cta: "Upgrade to Pro",
     highlighted: true,
   },
+  {
+    name: "Academy",
+    price: "$49",
+    period: "/ month",
+    description: "For IELTS tutors & coaching centers.",
+    features: [
+      "500 shared AI evaluations/mo",
+      "5 seats included (+$8/extra seat)",
+      "Multi-seat cohort management",
+      "Priority support",
+    ],
+    cta: "Coming Soon",
+    highlighted: false,
+    disabled: true,
+  },
 ] as const;
 
 export default function PricingPage() {
@@ -83,7 +98,7 @@ export default function PricingPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-5xl px-4 py-12">
+      <div className="mx-auto max-w-6xl px-4 py-12">
         <div className="text-center">
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">
             Simple, transparent pricing
@@ -99,7 +114,7 @@ export default function PricingPage() {
           </div>
         )}
 
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
           {PLANS.map((plan) => (
             <div
               key={plan.name}
@@ -152,14 +167,22 @@ export default function PricingPage() {
                     {upgrading && <Loader2 className="h-4 w-4 animate-spin" />}
                     {session?.user ? plan.cta : "Sign in to Upgrade"}
                   </button>
-                ) : (
+                ) : "disabled" in plan && plan.disabled ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex w-full cursor-not-allowed items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-500"
+                  >
+                    {plan.cta}
+                  </button>
+                ) : "href" in plan ? (
                   <Link
                     href={plan.href}
                     className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     {plan.cta}
                   </Link>
-                )}
+                ) : null}
               </div>
             </div>
           ))}
