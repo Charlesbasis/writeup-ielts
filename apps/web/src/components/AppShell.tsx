@@ -27,6 +27,12 @@ const AUTH_ROUTES = new Set([
   "/verify-email",
 ]);
 
+const PUBLIC_APP_ROUTES = new Set([
+  "/pricing",
+  "/writing-practice",
+  "/challenge",
+]);
+
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -34,19 +40,20 @@ export function AppShell({ children }: AppShellProps) {
   const { progress } = useUserProgress();
   const [mounted, setMounted] = useState(false);
   const isAuthRoute = AUTH_ROUTES.has(pathname);
+  const isPublicRoute = isAuthRoute || PUBLIC_APP_ROUTES.has(pathname);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
-    if (!isAuthRoute && !isPending && !session) {
+    if (!isPublicRoute && !isPending && !session) {
       const target = pathname || "/learn";
       router.replace(`/login?callbackUrl=${encodeURIComponent(target)}`);
     }
-  }, [isAuthRoute, isPending, session, pathname, router]);
+  }, [isPublicRoute, isPending, session, pathname, router]);
 
-  if (!isAuthRoute && (!mounted || isPending || !session)) {
+  if (!isPublicRoute && (!mounted || isPending || !session)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
         <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />

@@ -35,13 +35,13 @@ const PLANS = [
       "Vocabulary & lesson practice",
     ],
     cta: "Create free account",
-    href: "/auth",
+    href: "/signup",
     highlighted: false,
   },
   {
     name: "Pro",
-    price: "Pro",
-    period: "subscription",
+    price: "$9.99",
+    period: "/ month",
     description: "Unlimited AI evaluations for serious IELTS prep.",
     features: [
       "Unlimited AI evaluations",
@@ -62,7 +62,7 @@ export default function PricingPage() {
 
   async function handleUpgrade() {
     if (!session?.user) {
-      router.push("/auth");
+      router.push("/login?callbackUrl=%2Fpricing");
       return;
     }
     setUpgrading(true);

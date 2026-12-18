@@ -386,6 +386,9 @@ app.post("/api/lessons/generate", async (c) => {
 
   try {
     const exercises = await generateLessonExercises(parsed.data);
+    if (!exercises && reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
     return c.json({
       exercises,
       source: exercises ? "ai" : "fallback",
@@ -411,11 +414,37 @@ app.post("/api/word-challenge/generate", async (c) => {
     );
   }
 
-  const challenge = await generateWordChallenge(parsed.data);
-  return c.json({
-    challenge,
-    source: challenge ? "ai" : "fallback",
-  });
+  const { subjectKey, tier } = await resolveQuotaSubject(c);
+  const reservation = await reserveEvaluationQuota(subjectKey, tier);
+  if (!reservation.allowed) {
+    return c.json(
+      {
+        error: "Evaluation quota exceeded, please click Upgrade to Pro.",
+        code: "QUOTA_EXCEEDED",
+        tier: reservation.tier,
+        limit: reservation.limit,
+        remaining: 0,
+        resetAt: reservation.resetAt,
+      },
+      429
+    );
+  }
+
+  try {
+    const challenge = await generateWordChallenge(parsed.data);
+    if (!challenge && reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
+    return c.json({
+      challenge,
+      source: challenge ? "ai" : "fallback",
+    });
+  } catch (err) {
+    if (reservation.periodKey) {
+      await refundEvaluationQuota(subjectKey, reservation.periodKey);
+    }
+    throw err;
+  }
 });
 
 const server = createAdaptorServer({ fetch: app.fetch });

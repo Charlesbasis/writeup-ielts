@@ -72,7 +72,11 @@ const CRITERIA = [
 const FAQS = [
   {
     q: "Do I need an account to use WriteUp IELTS?",
-    a: "Yes. Creating a free account saves your writing history, band-score progression, XP streaks, and personalized learning path.",
+    a: "No — you can try 2 AI evaluations per day as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
+  },
+  {
+    q: "Do you offer plans for IELTS academies or tutors?",
+    a: "Yes. Visit our Pricing page or contact us for multi-seat academy and tutor bulk-credit plans.",
   },
   {
     q: "How accurate is the AI Band evaluation?",
@@ -124,6 +128,9 @@ export default function LandingPage() {
             <a href="#faq" className="transition hover:text-white">
               FAQ
             </a>
+            <Link href="/pricing" className="transition hover:text-white">
+              Pricing
+            </Link>
           </nav>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -369,6 +376,9 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 sm:flex-row">
           <p>© {new Date().getFullYear()} WriteUp IELTS. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-6">
+            <Link href="/pricing" className="transition hover:text-white">
+              Pricing
+            </Link>
             <Link href="/terms" className="transition hover:text-white">
               Terms &amp; Conditions
             </Link>
