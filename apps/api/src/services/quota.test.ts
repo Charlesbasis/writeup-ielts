@@ -49,8 +49,8 @@ function createMockContext(options: {
 
 describe("quota service", () => {
   it("defines expected tier limits for guest and free", () => {
-    expect(TIER_LIMITS.guest).toBe(2);
-    expect(TIER_LIMITS.free).toBe(2);
+    expect(TIER_LIMITS.guest).toBe(1);
+    expect(TIER_LIMITS.free).toBe(1);
   });
 
   it("formats UTC day key as YYYY-MM-DD", () => {

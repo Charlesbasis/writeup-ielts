@@ -72,7 +72,7 @@ const CRITERIA = [
 const FAQS = [
   {
     q: "Do I need an account to use WriteUp IELTS?",
-    a: "No — you can try 2 AI evaluations per day as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
+    a: "No — you can try 1 AI evaluation per month as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
   },
   {
     q: "Do you offer plans for IELTS academies or tutors?",

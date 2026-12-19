@@ -16,7 +16,7 @@ const PLANS = [
     period: "no account",
     description: "Try IELTS writing evaluation without signing up.",
     features: [
-      "2 AI evaluations per day",
+      "1 AI evaluation per month",
       "Task 1 & Task 2 prompts",
       "Band score & feedback",
     ],
@@ -30,7 +30,7 @@ const PLANS = [
     period: "forever",
     description: "Track your progress with a free account.",
     features: [
-      "2 AI evaluations per month",
+      "1 AI evaluation per month",
       "Saved evaluation history",
       "Vocabulary & lesson practice",
     ],

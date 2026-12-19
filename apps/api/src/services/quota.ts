@@ -15,8 +15,8 @@ function requireDb() {
 export type QuotaTier = "guest" | "free" | "paid";
 
 export const TIER_LIMITS: Record<Exclude<QuotaTier, "paid">, number> = {
-  guest: 2,
-  free: 2,
+  guest: 1,
+  free: 1,
 };
 
 const GUEST_COOKIE_NAME = "writeup_guest_id";
@@ -122,17 +122,10 @@ export function getPeriodInfo(
   tier: Exclude<QuotaTier, "paid">,
   now: Date = new Date(),
 ): { periodKey: string; resetAt: string; limit: number } {
-  if (tier === "guest") {
-    return {
-      periodKey: getUtcDayKey(now),
-      resetAt: getNextUtcDayReset(now),
-      limit: TIER_LIMITS.guest,
-    };
-  }
   return {
     periodKey: getUtcMonthKey(now),
     resetAt: getNextUtcMonthReset(now),
-    limit: TIER_LIMITS.free,
+    limit: TIER_LIMITS[tier],
   };
 }
 
