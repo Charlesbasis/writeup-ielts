@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { TestDateBanner } from "@/components/TestDateBanner";
 import {
   ArrowRight,
   Award,
@@ -150,6 +151,10 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
+
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+        <TestDateBanner />
+      </div>
 
       <main>
         {/* Hero */}

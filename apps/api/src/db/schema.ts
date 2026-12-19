@@ -135,3 +135,51 @@ export const evaluationUsage = mysqlTable(
     ),
   ],
 );
+
+export const writingPrompts = mysqlTable("writing_prompts", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  taskType: mysqlEnum("task_type", ["task1", "task2"]).notNull(),
+  category: varchar("category", { length: 64 }).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  prompt: text("prompt").notNull(),
+  chartData: json("chart_data").$type<Record<string, unknown> | null>(),
+  sourceLabel: varchar("source_label", { length: 128 }),
+  difficulty: mysqlEnum("difficulty", ["foundation", "standard", "advanced"])
+    .notNull()
+    .default("standard"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const userFeedback = mysqlTable("user_feedback", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, {
+    onDelete: "set null",
+  }),
+  context: mysqlEnum("context", [
+    "post_practice",
+    "dashboard_banner",
+    "general",
+  ]).notNull(),
+  rating: int("rating"),
+  comment: text("comment"),
+  metadata: json("metadata").$type<Record<string, unknown> | null>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const userStudyPlans = mysqlTable("user_study_plans", {
+  userId: varchar("user_id", { length: 64 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  testDate: timestamp("test_date").notNull(),
+  targetBand: int("target_band").notNull().default(75),
+  weeklyHours: int("weekly_hours").notNull().default(6),
+  recommendedTier: mysqlEnum("recommended_tier", [
+    "free",
+    "sprint",
+    "pro",
+  ]).notNull(),
+  scheduleJson: json("schedule_json").$type<Record<string, unknown>>(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

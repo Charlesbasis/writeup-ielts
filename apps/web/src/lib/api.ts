@@ -228,3 +228,27 @@ export async function generateWordChallenge(
 
   return (await response.json()) as GenerateWordChallengeResponse;
 }
+
+export interface WritingPromptRecord {
+  id: string;
+  taskType: "task1" | "task2";
+  category: string;
+  title: string;
+  prompt: string;
+  chartData: Record<string, unknown> | null;
+  sourceLabel: string | null;
+  difficulty: string;
+}
+
+export async function fetchWritingPrompts(
+  taskType: "task1" | "task2"
+): Promise<WritingPromptRecord[]> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/prompts?taskType=${encodeURIComponent(taskType)}`
+  );
+  if (!response.ok) {
+    throw new Error(`API error: ${response.status}`);
+  }
+  const data = (await response.json()) as { prompts?: WritingPromptRecord[] };
+  return Array.isArray(data.prompts) ? data.prompts : [];
+}

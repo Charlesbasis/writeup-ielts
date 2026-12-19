@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { TestDateBanner } from "@/components/TestDateBanner";
 import { createCheckoutSession } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { openCheckout } from "@/lib/paddle";
@@ -99,6 +100,9 @@ export default function PricingPage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-6xl px-4 py-12">
+        <div className="mb-8">
+          <TestDateBanner />
+        </div>
         <div className="text-center">
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">
             Simple, transparent pricing
