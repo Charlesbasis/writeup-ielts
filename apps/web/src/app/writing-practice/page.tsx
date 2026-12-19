@@ -18,15 +18,18 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EvaluationModal } from "@/components/EvaluationModal";
+import { PostPracticeFeedbackModal } from "@/components/PostPracticeFeedbackModal";
 import { Task1Chart } from "@/components/Task1Chart";
 import { UsageBanner } from "@/components/UsageBanner";
 import {
   createCheckoutSession,
   evaluateWriting,
+  fetchWritingPrompts,
   generateWordChallenge,
   RateLimitError,
   type EvaluateWritingResponse,
   type GeneratedWordChallenge,
+  type WritingPromptRecord,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { openCheckout } from "@/lib/paddle";
@@ -106,12 +109,13 @@ export default function WordChallengePage() {
   const [error, setError] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
   const [result, setResult] = useState<EvaluateWritingResponse | null>(null);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [xpAwardedForRun, setXpAwardedForRun] = useState(false);
   const [activeChallenge, setActiveChallenge] =
     useState<GeneratedWordChallenge | null>(null);
-  const [challengeSource, setChallengeSource] = useState<"ai" | "fallback">(
-    "fallback"
-  );
+  const [challengeSource, setChallengeSource] = useState<
+    "library" | "ai" | "fallback"
+  >("fallback");
   const [isLoadingChallenge, setIsLoadingChallenge] = useState(true);
   const [showSourceBanner, setShowSourceBanner] = useState(true);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -123,6 +127,52 @@ export default function WordChallengePage() {
     setIsLoadingChallenge(true);
     setShowSourceBanner(true);
     try {
+      try {
+        const libraryPrompts = await fetchWritingPrompts(targetMode);
+        let seenIds: string[] = [];
+        try {
+          const raw = window.localStorage.getItem("writeup_seen_prompt_ids");
+          seenIds = raw ? (JSON.parse(raw) as string[]) : [];
+        } catch {
+          seenIds = [];
+        }
+        const unseen = libraryPrompts.find((p) => !seenIds.includes(p.id));
+        if (unseen) {
+          try {
+            const nextSeen = Array.from(new Set([...seenIds, unseen.id]));
+            window.localStorage.setItem(
+              "writeup_seen_prompt_ids",
+              JSON.stringify(nextSeen)
+            );
+          } catch {
+            // ignore storage errors
+          }
+          const chart = unseen.chartData as Partial<GeneratedWordChallenge> | null;
+          setActiveChallenge({
+            mode: unseen.taskType,
+            title: unseen.title,
+            prompt: unseen.prompt,
+            task1Type: chart?.task1Type,
+            chartTitle: chart?.chartTitle,
+            chartData: Array.isArray(chart?.chartData) ? chart.chartData : undefined,
+            tableHeaders: Array.isArray(chart?.tableHeaders)
+              ? chart.tableHeaders
+              : undefined,
+            tableRows: Array.isArray(chart?.tableRows) ? chart.tableRows : undefined,
+            processSteps: Array.isArray(chart?.processSteps)
+              ? chart.processSteps
+              : undefined,
+            mapChanges: Array.isArray(chart?.mapChanges)
+              ? chart.mapChanges
+              : undefined,
+          });
+          setChallengeSource("library");
+          return;
+        }
+      } catch {
+        // Fall through to AI generation if library fetch fails
+      }
+
       const res = await generateWordChallenge(targetMode);
       if (res.source === "ai" && res.challenge) {
         setActiveChallenge(res.challenge);
@@ -369,6 +419,11 @@ export default function WordChallengePage() {
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" />
                   <span>Generating fresh AI challenge...</span>
                 </>
+              ) : challengeSource === "library" ? (
+                <>
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Library {preset.shortLabel} prompt</span>
+                </>
               ) : challengeSource === "ai" ? (
                 <>
                   <Sparkles className="h-3.5 w-3.5 text-sky-600" />
@@ -381,15 +436,16 @@ export default function WordChallengePage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              {!isLoadingChallenge && challengeSource === "ai" && (
-                <button
-                  type="button"
-                  onClick={useStandardChallenge}
-                  className="font-semibold text-slate-600 underline hover:text-slate-900"
-                >
-                  Use standard prompt
-                </button>
-              )}
+              {!isLoadingChallenge &&
+                (challengeSource === "ai" || challengeSource === "library") && (
+                  <button
+                    type="button"
+                    onClick={useStandardChallenge}
+                    className="font-semibold text-slate-600 underline hover:text-slate-900"
+                  >
+                    Use standard prompt
+                  </button>
+                )}
               {!isLoadingChallenge && challengeSource === "fallback" && (
                 <button
                   type="button"
@@ -555,8 +611,19 @@ export default function WordChallengePage() {
         </section>
 
         {result && (
-          <EvaluationModal result={result} onClose={() => setResult(null)} />
+          <EvaluationModal
+            result={result}
+            onClose={() => {
+              setResult(null);
+              setShowFeedbackModal(true);
+            }}
+          />
         )}
+        <PostPracticeFeedbackModal
+          open={showFeedbackModal}
+          onClose={() => setShowFeedbackModal(false)}
+          taskType={mode === "task1" ? "task1" : "task2"}
+        />
       </div>
     </AppShell>
   );

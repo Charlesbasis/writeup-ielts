@@ -1,0 +1,31 @@
+[
+  {
+    "id": "test4-task1-line-graph-2014",
+    "taskType": "task1",
+    "category": "line-graph",
+    "title": "Average monthly change in prices of copper, nickel and zinc (2014)",
+    "prompt": "The graph below shows the average monthly change in the prices of three metals during 2014.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.",
+    "chartData": {
+      "subject": "Average monthly change in prices of copper, nickel and zinc (2014)",
+      "xAxis": "Month (J, F, M, A, M, J, J, A, S, O, N, D)",
+      "yAxis": "% change in price compared with previous month (-4 to 7)",
+      "series": [
+        "Copper",
+        "Nickel",
+        "Zinc"
+      ]
+    },
+    "sourceLabel": "7c73b537-2b22-42be-a62f-922e474825bd.pdf",
+    "difficulty": "standard"
+  },
+  {
+    "id": "test4-task2-ageing-population",
+    "taskType": "task2",
+    "category": "opinion",
+    "title": "Ageing population advantages and disadvantages",
+    "prompt": "In many countries, people are now living longer than ever before. Some people say an ageing population creates problems for governments. Other people think there are benefits if society has more elderly people.\n\nTo what extent do the advantages of having an ageing population outweigh the disadvantages?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words.",
+    "chartData": null,
+    "sourceLabel": "7c73b537-2b22-42be-a62f-922e474825bd.pdf",
+    "difficulty": "standard"
+  }
+]

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { TestDateBanner } from "@/components/TestDateBanner";
 import {
   ArrowRight,
   Award,
@@ -72,7 +73,7 @@ const CRITERIA = [
 const FAQS = [
   {
     q: "Do I need an account to use WriteUp IELTS?",
-    a: "No — you can try 2 AI evaluations per day as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
+    a: "No — you can try 1 AI evaluation per month as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
   },
   {
     q: "Do you offer plans for IELTS academies or tutors?",
@@ -150,6 +151,10 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
+
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+        <TestDateBanner />
+      </div>
 
       <main>
         {/* Hero */}

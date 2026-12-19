@@ -3,3 +3,6 @@
 !.env.example
 
 CLAUDE.md
+
+pnpm-lock.yaml
+pnpm-workspace.yaml

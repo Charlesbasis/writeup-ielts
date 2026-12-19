@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/bun";
 import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import crypto from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Context } from "hono";
@@ -8,7 +9,13 @@ import fs from "node:fs";
 import { z } from "zod";
 import { auth } from "./auth";
 import { checkDbHealth, db } from "./db";
-import { userProgress } from "./db/schema";
+import {
+  userFeedback,
+  userProgress,
+  userStudyPlans,
+  writingPrompts,
+} from "./db/schema";
+import { computeStudyPlan } from "./services/studyPlan";
 import { EvaluateRequestSchema } from "./schemas/evaluate";
 import { GenerateLessonRequestSchema } from "./schemas/lesson";
 import { GenerateWordChallengeRequestSchema } from "./schemas/wordChallenge";
@@ -445,6 +452,193 @@ app.post("/api/word-challenge/generate", async (c) => {
     }
     throw err;
   }
+});
+
+app.get("/api/prompts", async (c) => {
+  if (!db) {
+    return c.json({ prompts: [] });
+  }
+  const taskType = c.req.query("taskType");
+  const category = c.req.query("category");
+
+  const conditions = [eq(writingPrompts.isActive, true)];
+  if (taskType === "task1" || taskType === "task2") {
+    conditions.push(eq(writingPrompts.taskType, taskType));
+  }
+  if (category && category.trim().length > 0) {
+    conditions.push(eq(writingPrompts.category, category.trim()));
+  }
+
+  const rows = await db
+    .select()
+    .from(writingPrompts)
+    .where(and(...conditions))
+    .orderBy(desc(writingPrompts.createdAt));
+
+  return c.json({ prompts: rows });
+});
+
+const FeedbackSchema = z.object({
+  context: z.enum(["post_practice", "dashboard_banner", "general"]),
+  rating: z.number().int().min(1).max(5).optional(),
+  comment: z.string().trim().max(2000).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+app.post("/api/feedback", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = FeedbackSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      400
+    );
+  }
+
+  const session = auth
+    ? await auth.api.getSession({ headers: c.req.raw.headers })
+    : null;
+  const id = crypto.randomUUID();
+
+  if (!db) {
+    return c.json({ ok: true, id, persisted: false }, 201);
+  }
+
+  await db.insert(userFeedback).values({
+    id,
+    userId: session?.user?.id ?? null,
+    context: parsed.data.context,
+    rating: parsed.data.rating ?? null,
+    comment: parsed.data.comment ?? null,
+    metadata: parsed.data.metadata ?? null,
+  });
+
+  return c.json({ ok: true, id }, 201);
+});
+
+const StudyPlanSchema = z.object({
+  testDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), {
+    message: "Invalid testDate",
+  }),
+  targetBand: z.number().int().min(50).max(90).default(75),
+  weeklyHours: z.number().int().min(1).max(40).default(6),
+});
+
+app.get("/api/study-plan", async (c) => {
+  if (!auth || !db) {
+    return c.json({ plan: null });
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  const [plan] = await db
+    .select()
+    .from(userStudyPlans)
+    .where(eq(userStudyPlans.userId, session.user.id))
+    .limit(1);
+
+  if (!plan) {
+    return c.json({ plan: null });
+  }
+
+  const computed = computeStudyPlan({
+    testDate: plan.testDate,
+    targetBand: plan.targetBand,
+    weeklyHours: plan.weeklyHours,
+  });
+
+  return c.json({
+    plan: {
+      testDate: plan.testDate.toISOString(),
+      targetBand: plan.targetBand,
+      weeklyHours: plan.weeklyHours,
+      recommendedTier: computed.recommendedTier,
+      tierReason: computed.tierReason,
+      daysRemaining: computed.daysRemaining,
+      weeksRemaining: computed.weeksRemaining,
+      schedule: computed.schedule,
+      updatedAt: plan.updatedAt.toISOString(),
+    },
+  });
+});
+
+app.post("/api/study-plan", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = StudyPlanSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      400
+    );
+  }
+
+  const testDate = new Date(parsed.data.testDate);
+  const computed = computeStudyPlan({
+    testDate,
+    targetBand: parsed.data.targetBand,
+    weeklyHours: parsed.data.weeklyHours,
+  });
+
+  await db
+    .insert(userStudyPlans)
+    .values({
+      userId: session.user.id,
+      testDate,
+      targetBand: parsed.data.targetBand,
+      weeklyHours: parsed.data.weeklyHours,
+      recommendedTier: computed.recommendedTier,
+      scheduleJson: {
+        daysRemaining: computed.daysRemaining,
+        weeksRemaining: computed.weeksRemaining,
+        tierReason: computed.tierReason,
+        schedule: computed.schedule,
+      },
+      updatedAt: new Date(),
+    })
+    .onDuplicateKeyUpdate({
+      set: {
+        testDate,
+        targetBand: parsed.data.targetBand,
+        weeklyHours: parsed.data.weeklyHours,
+        recommendedTier: computed.recommendedTier,
+        scheduleJson: {
+          daysRemaining: computed.daysRemaining,
+          weeksRemaining: computed.weeksRemaining,
+          tierReason: computed.tierReason,
+          schedule: computed.schedule,
+        },
+        updatedAt: new Date(),
+      },
+    });
+
+  return c.json({
+    plan: {
+      testDate: testDate.toISOString(),
+      targetBand: parsed.data.targetBand,
+      weeklyHours: parsed.data.weeklyHours,
+      recommendedTier: computed.recommendedTier,
+      tierReason: computed.tierReason,
+      daysRemaining: computed.daysRemaining,
+      weeksRemaining: computed.weeksRemaining,
+      schedule: computed.schedule,
+    },
+  });
 });
 
 const server = createAdaptorServer({ fetch: app.fetch });

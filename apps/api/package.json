@@ -9,7 +9,11 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "prompts:export": "bun run src/scripts/importPrompts.ts ../../local-resources --out ../../prompts-data",
+    "prompts:import": "bun run src/scripts/importPrompts.ts ../../local-resources",
+    "prompts:import:json": "bun run src/scripts/importPrompts.ts ../../prompts-data",
+    "prompts:watch": "bun run src/scripts/importPrompts.ts ../../local-resources --watch"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
