@@ -76,25 +76,12 @@ export default function PricingPage() {
   const [upgrading, setUpgrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleUpgrade() {
+  function handleUpgrade() {
     if (!session?.user) {
-      router.push("/login?callbackUrl=%2Fpricing");
+      router.push("/login?callbackUrl=%2Fcheckout");
       return;
     }
-    setUpgrading(true);
-    setError(null);
-    try {
-      const { checkoutUrl } = await createCheckoutSession();
-      await openCheckout(checkoutUrl, () => {
-        router.push("/account");
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not start checkout."
-      );
-    } finally {
-      setUpgrading(false);
-    }
+    router.push("/checkout");
   }
 
   return (

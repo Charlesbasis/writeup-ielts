@@ -89,10 +89,10 @@ export function BkashCheckoutPanel() {
             setTier("sprint");
             setDiscountInfo(null);
           }}
-          className={`rounded-lg border p-3 text-left text-sm ${
+          className={`rounded-lg border p-3 text-left text-sm text-gray-900 ${
             tier === "sprint"
               ? "border-pink-600 bg-white font-semibold"
-              : "border-gray-200 bg-white/60"
+              : "border-gray-200 bg-white/80"
           }`}
         >
           <div>Sprint</div>
@@ -104,10 +104,10 @@ export function BkashCheckoutPanel() {
             setTier("pro");
             setDiscountInfo(null);
           }}
-          className={`rounded-lg border p-3 text-left text-sm ${
+          className={`rounded-lg border p-3 text-left text-sm text-gray-900 ${
             tier === "pro"
               ? "border-pink-600 bg-white font-semibold"
-              : "border-gray-200 bg-white/60"
+              : "border-gray-200 bg-white/80"
           }`}
         >
           <div>Pro</div>
@@ -115,7 +115,7 @@ export function BkashCheckoutPanel() {
         </button>
       </div>
 
-      <div className="mt-4 flex gap-4 text-sm">
+      <div className="mt-4 flex gap-4 text-sm text-gray-900">
         <label className="flex items-center gap-2">
           <input
             type="radio"
@@ -142,12 +142,12 @@ export function BkashCheckoutPanel() {
           value={couponCode}
           onChange={(e) => setCouponCode(e.target.value)}
           placeholder="Coupon code (e.g. PRO20BD)"
-          className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400"
         />
         <button
           type="button"
           onClick={handleApplyCoupon}
-          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50"
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
         >
           Apply
         </button>
