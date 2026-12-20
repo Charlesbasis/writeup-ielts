@@ -1,5 +1,7 @@
 "use client";
 
+import { EmailPreferencesCard } from "@/components/EmailPreferencesCard";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -354,6 +356,7 @@ export default function AccountPage() {
             Sign Out Other Sessions
           </button>
         </div>
+        <EmailPreferencesCard />
       </div>
     </AppShell>
   );

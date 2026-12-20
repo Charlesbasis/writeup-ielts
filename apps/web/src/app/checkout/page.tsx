@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { getPaddle } from "@/lib/paddle";
+import { BkashCheckoutPanel } from "@/components/BkashCheckoutPanel";
 
 export default function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,9 @@ export default function CheckoutPage() {
         ) : (
           <div className="paddle-inline-checkout w-full" />
         )}
+        <div className="mt-8">
+          <BkashCheckoutPanel />
+        </div>
       </div>
     </main>
   );

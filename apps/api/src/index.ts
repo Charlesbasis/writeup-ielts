@@ -35,6 +35,18 @@ import {
 } from "./services/quota";
 import { generateLessonExercises } from "./services/lessonGenerator";
 import { generateWordChallenge } from "./services/wordChallengeGenerator";
+import {
+  getOrCreateEmailPreferences,
+  runNotificationCycle,
+  unsubscribeByToken,
+  updateEmailPreferences,
+} from "./services/email/notifications";
+import {
+  cancelBkashAgreement,
+  createBkashCheckout,
+  handleBkashCallback,
+  validateCoupon,
+} from "./services/bkash";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -639,6 +651,150 @@ app.post("/api/study-plan", async (c) => {
       schedule: computed.schedule,
     },
   });
+});
+
+app.get("/api/email/preferences", async (c) => {
+  if (!auth) return c.json({ error: "Auth unavailable" }, 503);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const prefs = await getOrCreateEmailPreferences(session.user.id);
+  return c.json({ preferences: prefs });
+});
+
+app.post("/api/email/preferences", async (c) => {
+  if (!auth) return c.json({ error: "Auth unavailable" }, 503);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const body = await c.req.json();
+  const parsed = z
+    .object({
+      progressUpdates: z.boolean().optional(),
+      personalizedPlans: z.boolean().optional(),
+      productUpdates: z.boolean().optional(),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid preferences payload" }, 400);
+  }
+  const prefs = await updateEmailPreferences(session.user.id, parsed.data);
+  return c.json({ preferences: prefs });
+});
+
+app.post("/api/email/unsubscribe", async (c) => {
+  const body = await c.req.json();
+  const parsed = z
+    .object({
+      token: z.string().min(10),
+      category: z
+        .enum(["progress", "personalized_plan", "product_update"])
+        .optional(),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid unsubscribe request" }, 400);
+  }
+  const ok = await unsubscribeByToken(parsed.data.token, parsed.data.category);
+  if (!ok) {
+    return c.json({ error: "Invalid or expired unsubscribe token" }, 404);
+  }
+  return c.json({ ok: true });
+});
+
+app.post("/api/cron/notifications", async (c) => {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  if (cronSecret && c.req.header("x-cron-secret") !== cronSecret) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = z
+    .object({
+      productAnnouncement: z
+        .object({
+          templateKey: z.string().min(1),
+          subject: z.string().min(1),
+          headline: z.string().min(1),
+          messageHtml: z.string().min(1),
+        })
+        .optional(),
+    })
+    .safeParse(body);
+  const summary = await runNotificationCycle(
+    parsed.success ? parsed.data : undefined,
+  );
+  return c.json({ summary });
+});
+
+app.post("/api/billing/coupon/validate", async (c) => {
+  const body = await c.req.json();
+  const parsed = z
+    .object({
+      code: z.string().min(1),
+      tier: z.enum(["sprint", "pro"]),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid coupon request" }, 400);
+  }
+  const result = await validateCoupon(parsed.data.code, parsed.data.tier);
+  return c.json(result);
+});
+
+app.post("/api/billing/bkash/create", async (c) => {
+  if (!auth) return c.json({ error: "Auth unavailable" }, 503);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const body = await c.req.json();
+  const parsed = z
+    .object({
+      tier: z.enum(["sprint", "pro"]),
+      mode: z.enum(["0011", "0000"]).default("0011"),
+      couponCode: z.string().optional(),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid bKash checkout request" }, 400);
+  }
+  const checkout = await createBkashCheckout({
+    userId: session.user.id,
+    tier: parsed.data.tier,
+    mode: parsed.data.mode,
+    couponCode: parsed.data.couponCode,
+  });
+  return c.json(checkout);
+});
+
+app.get("/api/billing/bkash/callback", async (c) => {
+  const paymentID = c.req.query("paymentID") || "";
+  const status = c.req.query("status") || "failure";
+  const result = await handleBkashCallback({ paymentID, status });
+  const appOrigin =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  const redirectUrl = `${appOrigin}/checkout?bkashStatus=${encodeURIComponent(result.status)}&tier=${encodeURIComponent(result.tier || "")}`;
+  return c.redirect(redirectUrl);
+});
+
+app.post("/api/billing/bkash/agreement/cancel", async (c) => {
+  if (!auth) return c.json({ error: "Auth unavailable" }, 503);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const body = await c.req.json();
+  const parsed = z.object({ agreementId: z.string().min(1) }).safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid agreementId" }, 400);
+  }
+  const result = await cancelBkashAgreement(
+    session.user.id,
+    parsed.data.agreementId,
+  );
+  return c.json(result);
 });
 
 const server = createAdaptorServer({ fetch: app.fetch });

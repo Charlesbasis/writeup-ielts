@@ -183,3 +183,69 @@ export const userStudyPlans = mysqlTable("user_study_plans", {
   scheduleJson: json("schedule_json").$type<Record<string, unknown>>(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+export const emailPreferences = mysqlTable("email_preferences", {
+  userId: varchar("user_id", { length: 64 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  progressUpdates: boolean("progress_updates").notNull().default(true),
+  personalizedPlans: boolean("personalized_plans").notNull().default(true),
+  productUpdates: boolean("product_updates").notNull().default(true),
+  unsubscribeToken: varchar("unsubscribe_token", { length: 64 }).notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const emailLogs = mysqlTable("email_logs", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  category: mysqlEnum("category", [
+    "progress",
+    "personalized_plan",
+    "product_update",
+  ]).notNull(),
+  templateKey: varchar("template_key", { length: 64 }).notNull(),
+  providerMessageId: varchar("provider_message_id", { length: 128 }),
+  status: mysqlEnum("status", ["sent", "skipped", "failed"]).notNull(),
+  metadata: json("metadata").$type<Record<string, unknown> | null>(),
+  sentAt: timestamp("sent_at").notNull().defaultNow(),
+});
+
+export const bkashTransactions = mysqlTable("bkash_transactions", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  paymentId: varchar("payment_id", { length: 128 }).notNull().unique(),
+  agreementId: varchar("agreement_id", { length: 128 }),
+  trxId: varchar("trx_id", { length: 128 }),
+  mode: mysqlEnum("mode", ["0011", "0000"]).notNull(),
+  tier: mysqlEnum("tier", ["sprint", "pro"]).notNull(),
+  amountBdt: int("amount_bdt").notNull(),
+  couponCode: varchar("coupon_code", { length: 32 }),
+  status: mysqlEnum("status", [
+    "initiated",
+    "completed",
+    "failed",
+    "cancelled",
+  ]).notNull(),
+  rawResponse: json("raw_response").$type<Record<string, unknown> | null>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const coupons = mysqlTable("coupons", {
+  code: varchar("code", { length: 32 }).primaryKey(),
+  discountPercent: int("discount_percent").notNull(),
+  applicableTier: mysqlEnum("applicable_tier", [
+    "sprint",
+    "pro",
+    "all",
+  ]).notNull(),
+  maxUses: int("max_uses"),
+  usedCount: int("used_count").notNull().default(0),
+  expiresAt: timestamp("expires_at"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
