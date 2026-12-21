@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Heart, Loader2, Sparkles, Star, X, XCircle } from "lucide-react";
 import {
   ExpandSentenceCard,
@@ -11,6 +11,7 @@ import { MultipleChoiceCard } from "@/components/lesson/MultipleChoiceCard";
 import { TapToBuildCard } from "@/components/lesson/TapToBuildCard";
 import { useUserProgress } from "@/hooks/useUserProgress";
 import { evaluateWriting, generateLessonExercises, RateLimitError } from "@/lib/api";
+import { deductServerHeart, fetchServerHearts } from "@/lib/sync";
 import { UsageBanner } from "@/components/UsageBanner";
 import type { Exercise, Lesson } from "@/types/learning";
 
@@ -30,6 +31,29 @@ export function LessonEngine({
   exercises: fallbackExercises,
 }: LessonEngineProps) {
   const { progress, completeLesson, deductHeart, deductXp } = useUserProgress();
+  const [serverHearts, setServerHearts] = useState<number | null>(null);
+  const effectiveHearts = serverHearts ?? progress.hearts;
+
+  useEffect(() => {
+    let active = true;
+    fetchServerHearts().then((state) => {
+      if (active && state) {
+        setServerHearts(state.hearts);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDeductHeart = useCallback(async () => {
+    const state = await deductServerHeart();
+    if (state) {
+      setServerHearts(state.hearts);
+    } else {
+      deductHeart();
+    }
+  }, [deductHeart]);
 
   const [exercises, setExercises] = useState<Exercise[]>(fallbackExercises);
   const [isLoadingLesson, setIsLoadingLesson] = useState(true);
@@ -79,9 +103,17 @@ export function LessonEngine({
     }
   }, [lesson.id, lesson.title, lesson.description, fallbackExercises]);
 
+  const hasLoadedInitialRef = useRef(false);
+
   useEffect(() => {
+    if (hasLoadedInitialRef.current) return;
+    hasLoadedInitialRef.current = true;
+    if (effectiveHearts <= 0) {
+      setIsLoadingLesson(false);
+      return;
+    }
     void loadAiExercises();
-  }, [loadAiExercises]);
+  }, [loadAiExercises, progress.hearts]);
 
   const useStandardLesson = useCallback(() => {
     setExercises(fallbackExercises);
@@ -124,7 +156,7 @@ export function LessonEngine({
     if (currentExercise.type === "multiple-choice") {
       const isCorrect = selectedMcIndex === currentExercise.correctIndex;
       if (!isCorrect) {
-        deductHeart();
+        void handleDeductHeart();
         deductXp(2);
         setMistakeCount((prev) => prev + 1);
       }
@@ -145,7 +177,7 @@ export function LessonEngine({
         .trim();
       const isCorrect = builtSentence === currentExercise.correctSentence;
       if (!isCorrect) {
-        deductHeart();
+        void handleDeductHeart();
         deductXp(2);
         setMistakeCount((prev) => prev + 1);
       }
@@ -214,6 +246,38 @@ export function LessonEngine({
       completeLesson(lesson.id, earnedXp);
       setIsComplete(true);
     }
+  }
+
+  if (effectiveHearts <= 0) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100 text-rose-500">
+            <Heart className="h-9 w-9 fill-rose-500" />
+          </div>
+          <h1 className="mt-5 text-2xl font-extrabold text-slate-900">
+            Out of Hearts
+          </h1>
+          <p className="mt-2 text-sm text-slate-600">
+            You have 0 hearts remaining. Upgrade to Pro for unlimited hearts or come back later.
+          </p>
+          <div className="mt-6 flex flex-col gap-3">
+            <Link
+              href="/pricing"
+              className="block w-full rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 py-3.5 text-center text-base font-extrabold text-white transition-colors hover:bg-emerald-600"
+            >
+              Upgrade to Pro
+            </Link>
+            <Link
+              href="/learn"
+              className="block w-full rounded-2xl border border-slate-200 bg-white py-3 text-center text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              Back to Learn
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (isLoadingLesson) {
@@ -296,7 +360,7 @@ export function LessonEngine({
 
           <div className="flex items-center gap-1.5 text-sm font-bold text-rose-600">
             <Heart className="h-5 w-5 fill-rose-500 text-rose-500" />
-            <span>{progress.hearts}</span>
+            <span>{effectiveHearts}</span>
           </div>
         </div>
       </header>

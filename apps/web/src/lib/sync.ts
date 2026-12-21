@@ -31,6 +31,41 @@ export async function syncProgressToServer(
   }
 }
 
+export interface ServerHeartsState {
+  hearts: number;
+  maxHearts: number;
+  nextHeartAt: string | null;
+  isPro: boolean;
+}
+
+export async function fetchServerHearts(): Promise<ServerHeartsState | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/hearts`, {
+      method: "GET",
+      credentials: "include",
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as ServerHeartsState;
+  } catch {
+    return null;
+  }
+}
+
+export async function deductServerHeart(): Promise<ServerHeartsState | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/hearts/deduct`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.status === 401 || res.status === 503) return null;
+    return (await res.json()) as ServerHeartsState;
+  } catch {
+    return null;
+  }
+}
+
 export function hasSyncedUser(): boolean {
   if (typeof window === "undefined") return false;
   return Boolean(window.localStorage.getItem(SYNCED_USER_KEY));
