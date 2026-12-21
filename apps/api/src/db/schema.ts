@@ -16,6 +16,7 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 255 }).notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  role: varchar("role", { length: 32 }).notNull().default("user"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -67,11 +68,23 @@ export const userProgress = mysqlTable("user_progress", {
   xp: int("xp").notNull().default(0),
   streak: int("streak").notNull().default(0),
   hearts: int("hearts").notNull().default(5),
+  heartsUpdatedAt: timestamp("hearts_updated_at").notNull().defaultNow(),
   lastActiveDate: varchar("last_active_date", { length: 32 }),
   completedLessonIds: json("completed_lesson_ids")
     .$type<string[]>()
     .notNull(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const heartTransactions = mysqlTable("heart_transactions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  delta: int("delta").notNull(),
+  reason: varchar("reason", { length: 128 }).notNull(),
+  actorId: varchar("actor_id", { length: 64 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const mistakeLogs = mysqlTable("mistake_logs", {

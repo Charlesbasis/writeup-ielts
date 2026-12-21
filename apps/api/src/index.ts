@@ -47,15 +47,30 @@ import {
   handleBkashCallback,
   validateCoupon,
 } from "./services/bkash";
+import {
+  MAX_HEARTS,
+  adminAdjustHearts,
+  deductHeart,
+  getHeartsState,
+  isAdminUser,
+} from "./services/hearts";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
 const ProgressSyncSchema = z.object({
   xp: z.number().int().min(0),
   streak: z.number().int().min(0),
-  hearts: z.number().int().min(0).max(5),
+  hearts: z.number().int().min(0).max(5).optional(),
   lastActiveDate: z.string().nullable(),
   completedLessonIds: z.array(z.string()),
+});
+
+const AdminHeartsSchema = z.object({
+  userId: z.string().min(1),
+  delta: z.number().int().min(-5).max(5).refine((n) => n !== 0, {
+    message: "delta must be non-zero",
+  }),
+  reason: z.string().min(1).max(128).default("admin_adjustment"),
 });
 
 if (process.env.SENTRY_DSN?.trim()) {
@@ -182,7 +197,7 @@ app.post("/api/progress/sync", async (c) => {
       userId: session.user.id,
       xp: data.xp,
       streak: data.streak,
-      hearts: data.hearts,
+      hearts: MAX_HEARTS,
       lastActiveDate: data.lastActiveDate,
       completedLessonIds: data.completedLessonIds,
     });
@@ -195,7 +210,6 @@ app.post("/api/progress/sync", async (c) => {
       .set({
         xp: Math.max(prev.xp, data.xp),
         streak: Math.max(prev.streak, data.streak),
-        hearts: data.hearts,
         lastActiveDate: data.lastActiveDate ?? prev.lastActiveDate,
         completedLessonIds: mergedLessons,
         updatedAt: new Date(),
@@ -210,6 +224,73 @@ app.post("/api/progress/sync", async (c) => {
     .limit(1);
 
   return c.json({ progress: updated[0] }, 200);
+});
+
+app.get("/api/hearts", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const state = await getHeartsState(session.user.id);
+  return c.json(state, 200);
+});
+
+app.post("/api/hearts/deduct", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const result = await deductHeart(session.user.id, "wrong_answer");
+  if (!result.ok) {
+    return c.json({ error: "Out of hearts", ...result.state }, 403);
+  }
+  return c.json(result.state, 200);
+});
+
+app.post("/api/admin/hearts", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const admin = await isAdminUser(session.user.id);
+  if (!admin) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const parsed = AdminHeartsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      },
+      400
+    );
+  }
+
+  const updated = await adminAdjustHearts(
+    parsed.data.userId,
+    parsed.data.delta,
+    parsed.data.reason,
+    session.user.id
+  );
+  return c.json(updated, 200);
 });
 
 app.get("/api/usage", async (c) => {

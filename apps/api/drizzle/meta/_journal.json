@@ -8,6 +8,13 @@
       "when": 1797427750678,
       "tag": "0000_square_the_fallen",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797857076717,
+      "tag": "0001_colossal_pyro",
+      "breakpoints": true
     }
   ]
 }

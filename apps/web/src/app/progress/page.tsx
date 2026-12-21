@@ -27,7 +27,7 @@ interface BadgeDef {
 const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function ProgressPage() {
-  const { progress, refillHearts } = useUserProgress();
+  const { progress } = useUserProgress();
   const [selectedBadge, setSelectedBadge] = useState<BadgeDef | null>(null);
 
   const level = Math.floor(progress.xp / 100) + 1;
@@ -218,15 +218,6 @@ export default function ProgressPage() {
               <span className="flex items-center gap-1.5">
                 <Heart className="h-4 w-4" /> Hearts
               </span>
-              {progress.hearts < 5 && (
-                <button
-                  type="button"
-                  onClick={refillHearts}
-                  className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white hover:bg-rose-700"
-                >
-                  Refill
-                </button>
-              )}
             </div>
             <p className="mt-1.5 text-2xl font-black text-slate-900">
               {progress.hearts}
