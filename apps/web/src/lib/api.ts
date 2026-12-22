@@ -118,6 +118,7 @@ export interface UsageInfo {
 export async function getUsage(): Promise<UsageInfo> {
   const response = await fetch(`${API_BASE_URL}/api/usage`, {
     credentials: "include",
+    cache: "no-store",
   });
   if (!response.ok) {
     throw new Error(`API error: ${response.status}`);

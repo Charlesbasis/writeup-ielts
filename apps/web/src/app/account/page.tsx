@@ -2,16 +2,20 @@
 
 import { EmailPreferencesCard } from "@/components/EmailPreferencesCard";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  CheckCircle2,
   CreditCard,
   ExternalLink,
   KeyRound,
   Loader2,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
+  X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { authClient } from "@/lib/auth-client";
@@ -36,29 +40,115 @@ export default function AccountPage() {
   const [usageLoading, setUsageLoading] = useState(false);
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
+  const [checkoutBanner, setCheckoutBanner] = useState<
+    "confirming" | "active" | "pending" | null
+  >(null);
+  const [rechecking, setRechecking] = useState(false);
+  const handledCheckoutParamRef = useRef(false);
+
+  const pollUsageStatus = useCallback(
+    async (delays: number[], isActive: () => boolean = () => true) => {
+      let latestUsage: UsageInfo | null = null;
+      for (const delay of delays) {
+        if (delay > 0) {
+          await new Promise((r) => setTimeout(r, delay));
+        }
+        if (!isActive()) return null;
+        try {
+          const data = await getUsage();
+          if (!isActive()) return null;
+          latestUsage = data;
+          setUsage(data);
+          setUsageLoading(false);
+          if (data.tier === "paid") break;
+        } catch {
+          // ignore transient errors while webhook finishes syncing
+        }
+      }
+      return latestUsage;
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isPending && !session?.user) {
-      router.replace("/login?callbackUrl=/account");
+      const search = window.location.search;
+      const callbackUrl = `/account${search}`;
+      router.replace(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
     }
   }, [isPending, session, router]);
 
   useEffect(() => {
+    if (!session?.user || handledCheckoutParamRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "success") {
+      handledCheckoutParamRef.current = true;
+      setCheckoutBanner("confirming");
+      params.delete("checkout");
+      params.delete("provider");
+      params.delete("tier");
+      const query = params.toString();
+      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, [session?.user]);
+
+  useEffect(() => {
     if (!session?.user) return;
+    const handleConfirming = () => {
+      setCheckoutBanner("confirming");
+    };
+    const handleUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ usage?: UsageInfo | null; verified?: boolean }>
+      ).detail;
+      if (detail?.usage) {
+        setUsage(detail.usage);
+        setUsageLoading(false);
+      }
+      if (detail?.verified) {
+        setCheckoutBanner(detail.usage?.tier === "paid" ? "active" : "pending");
+      }
+    };
+    window.addEventListener("subscription:confirming", handleConfirming);
+    window.addEventListener("subscription:updated", handleUpdated);
+    return () => {
+      window.removeEventListener("subscription:confirming", handleConfirming);
+      window.removeEventListener("subscription:updated", handleUpdated);
+    };
+  }, [session?.user]);
+
+  useEffect(() => {
+    if (!session?.user) return;
+    if (checkoutBanner === "active" || checkoutBanner === "pending") return;
     let active = true;
     setUsageLoading(true);
-    getUsage()
-      .then((data) => {
-        if (active) setUsage(data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setUsageLoading(false);
-      });
+    const shouldPoll = checkoutBanner === "confirming";
+
+    (async () => {
+      const delays = shouldPoll ? [0, 1500, 3000, 5000, 8000] : [0];
+      const latestUsage = await pollUsageStatus(delays, () => active);
+      if (!active) return;
+      setUsageLoading(false);
+      if (shouldPoll) {
+        setCheckoutBanner(latestUsage?.tier === "paid" ? "active" : "pending");
+      }
+    })();
+
     return () => {
       active = false;
     };
-  }, [session?.user]);
+  }, [session?.user, checkoutBanner, pollUsageStatus]);
+
+  async function handleRecheckStatus() {
+    setRechecking(true);
+    try {
+      const latestUsage = await pollUsageStatus([0, 1500, 3000]);
+      setCheckoutBanner(latestUsage?.tier === "paid" ? "active" : "pending");
+    } finally {
+      setRechecking(false);
+    }
+  }
 
   async function handleUpgrade() {
     setBillingLoading(true);
@@ -68,10 +158,19 @@ export default function AccountPage() {
       await openCheckout(checkoutUrl);
       setBillingLoading(false);
     } catch (err) {
-      setBillingError(
-        err instanceof Error ? err.message : "Failed to start checkout."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to start checkout.";
+      setBillingError(msg);
       setBillingLoading(false);
+      window.dispatchEvent(
+        new CustomEvent("checkout:notice", {
+          detail: {
+            type: "error",
+            title: "Checkout failed",
+            message: msg,
+          },
+        })
+      );
     }
   }
 
@@ -145,6 +244,79 @@ export default function AccountPage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-xl space-y-6">
+        {checkoutBanner && (
+          <div
+            role={checkoutBanner === "pending" ? "alert" : "status"}
+            aria-live="polite"
+            className={`flex items-start gap-2.5 rounded-2xl border p-4 text-sm shadow-sm ${
+              checkoutBanner === "active"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                : checkoutBanner === "pending"
+                  ? "border-amber-200 bg-amber-50 text-amber-900"
+                  : "border-sky-200 bg-sky-50 text-sky-900"
+            }`}
+          >
+            {checkoutBanner === "active" ? (
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            ) : checkoutBanner === "pending" ? (
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            ) : (
+              <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-sky-600" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-bold">
+                {checkoutBanner === "active"
+                  ? "Pro subscription active"
+                  : checkoutBanner === "pending"
+                    ? "Payment received — activation pending"
+                    : "Confirming your subscription"}
+              </p>
+              <p
+                className={`mt-0.5 text-xs ${
+                  checkoutBanner === "active"
+                    ? "text-emerald-800"
+                    : checkoutBanner === "pending"
+                      ? "text-amber-800"
+                      : "text-sky-800"
+                }`}
+              >
+                {checkoutBanner === "confirming"
+                  ? "Checking your payment status. This usually takes a few seconds."
+                  : checkoutBanner === "active"
+                    ? "You are currently using your paid Pro subscription."
+                    : "Your account is still on the Free plan while we finish syncing your payment."}
+              </p>
+              {checkoutBanner === "pending" && (
+                <button
+                  type="button"
+                  onClick={handleRecheckStatus}
+                  disabled={rechecking}
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${rechecking ? "animate-spin" : ""}`}
+                  />
+                  {rechecking ? "Checking..." : "Check status again"}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setCheckoutBanner(null)}
+              aria-label="Dismiss payment notice"
+              className={`rounded-md p-0.5 opacity-70 transition hover:opacity-100 ${
+                checkoutBanner === "active"
+                  ? "text-emerald-700"
+                  : checkoutBanner === "pending"
+                    ? "text-amber-700"
+                    : "text-sky-700"
+              }`}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-6 w-6 text-sky-600" />
@@ -239,10 +411,21 @@ export default function AccountPage() {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">
-              Plan &amp; Usage
-            </h2>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Plan &amp; Usage
+              </h2>
+              {usage && (
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {usage.tier === "paid"
+                    ? "Active paid subscription (Pro)"
+                    : usage.tier === "free"
+                      ? "Free plan — upgrade to unlock Pro"
+                      : "Guest access"}
+                </p>
+              )}
+            </div>
             {usage && (
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${
