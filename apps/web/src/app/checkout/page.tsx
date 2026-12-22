@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, CreditCard, Loader2, Smartphone } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Loader2,
+  Smartphone,
+} from "lucide-react";
 import { getPaddle } from "@/lib/paddle";
 import { createCheckoutSession } from "@/lib/api";
 import { BkashCheckoutPanel } from "@/components/BkashCheckoutPanel";
@@ -12,17 +19,21 @@ type PaymentTab = "bkash" | "paddle";
 export default function CheckoutPage() {
   const [activeTab, setActiveTab] = useState<PaymentTab>("bkash");
   const [bkashStatus, setBkashStatus] = useState<string | null>(null);
+  const [bkashTier, setBkashTier] = useState<string | null>(null);
   const [hasPtxn, setHasPtxn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const cachedTransactionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const transactionId = params.get("_ptxn");
-    const bkashParam = params.get("bkash");
+    const bkashParam = params.get("bkashStatus") || params.get("bkash");
+    const tierParam = params.get("tier");
 
-    if (bkashParam === "failed" || bkashParam === "cancelled") {
+    if (bkashParam) {
       setBkashStatus(bkashParam);
+      if (tierParam) setBkashTier(tierParam);
     }
 
     if (transactionId) {
@@ -38,10 +49,34 @@ export default function CheckoutPage() {
     setLoading(true);
     setError(null);
 
+    const handleLoaded = () => {
+      if (!cancelled) setLoading(false);
+    };
+    const handleError = (event: Event) => {
+      if (!cancelled) {
+        const detail = (event as CustomEvent<unknown>).detail;
+        let msg = "Unable to load Paddle checkout.";
+        if (typeof detail === "string" && detail.trim()) {
+          msg = detail.trim();
+        } else if (detail && typeof detail === "object") {
+          const obj = detail as Record<string, unknown>;
+          if (typeof obj.detail === "string" && obj.detail.trim()) {
+            msg = obj.detail.trim();
+          } else if (typeof obj.message === "string" && obj.message.trim()) {
+            msg = obj.message.trim();
+          }
+        }
+        setError(msg);
+        setLoading(false);
+      }
+    };
+    window.addEventListener("paddle:checkout-loaded", handleLoaded);
+    window.addEventListener("paddle:checkout-error", handleError);
+
     (async () => {
       try {
         const params = new URLSearchParams(window.location.search);
-        let transactionId = params.get("_ptxn");
+        let transactionId = params.get("_ptxn") || cachedTransactionIdRef.current;
 
         if (!transactionId) {
           const { checkoutUrl } = await createCheckoutSession();
@@ -55,12 +90,14 @@ export default function CheckoutPage() {
             window.location.href = checkoutUrl;
             return;
           }
+          cachedTransactionIdRef.current = transactionId;
         }
 
         const paddle = await getPaddle();
         if (cancelled) return;
         if (!paddle) {
-          setError("Unable to load Paddle checkout.");
+          const msg = "Unable to load Paddle checkout.";
+          setError(msg);
           setLoading(false);
           return;
         }
@@ -69,26 +106,29 @@ export default function CheckoutPage() {
           transactionId,
           settings: {
             displayMode: "inline",
+            variant: "one-page",
+            theme: "light",
             frameTarget: "paddle-inline-checkout",
             frameInitialHeight: 650,
             frameStyle:
               "width: 100%; min-width: 0; background-color: transparent; border: none;",
           },
         });
-        setLoading(false);
       } catch (err) {
         if (cancelled) return;
-        setError(
+        const msg =
           err instanceof Error
             ? err.message
-            : "Unable to start international card checkout."
-        );
+            : "Unable to start international card checkout.";
+        setError(msg);
         setLoading(false);
       }
     })();
 
     return () => {
       cancelled = true;
+      window.removeEventListener("paddle:checkout-loaded", handleLoaded);
+      window.removeEventListener("paddle:checkout-error", handleError);
     };
   }, [activeTab]);
 
@@ -103,16 +143,41 @@ export default function CheckoutPage() {
           Back
         </Link>
 
-        {bkashStatus && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <div>
-              {bkashStatus === "cancelled"
-                ? "bKash payment was cancelled. You can try again below."
-                : "bKash payment could not be completed. Please try again or use another method."}
+        {bkashStatus &&
+          (bkashStatus === "completed" || bkashStatus === "success" ? (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-900"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <div>
+                <p className="font-bold">bKash payment successful</p>
+                <p className="mt-0.5 text-xs text-emerald-800">
+                  {bkashTier
+                    ? `Your ${bkashTier} plan is now active. `
+                    : "Your plan is now active. "}
+                  <Link
+                    href="/account"
+                    className="font-semibold underline underline-offset-2 hover:text-emerald-950"
+                  >
+                    View account
+                  </Link>
+                </p>
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                {bkashStatus === "cancelled"
+                  ? "bKash payment was cancelled. You can try again below."
+                  : "bKash payment could not be completed. Please try again or use another method."}
+              </div>
+            </div>
+          ))}
 
         <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
           <button

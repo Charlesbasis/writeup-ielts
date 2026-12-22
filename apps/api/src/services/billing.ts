@@ -23,29 +23,43 @@ function getPaddleClient(): Paddle {
   return new Paddle(apiKey, { environment: env });
 }
 
+const inFlightCheckouts = new Map<string, Promise<{ checkoutUrl: string }>>();
+
 export async function createCheckoutSession(
   userId: string,
   email: string,
 ): Promise<{ checkoutUrl: string }> {
-  const priceId = process.env.PADDLE_PRICE_ID?.trim();
-  if (!priceId) {
-    throw new Error("PADDLE_PRICE_ID is not configured");
+  const existing = inFlightCheckouts.get(userId);
+  if (existing) {
+    return existing;
   }
 
-  const paddle = getPaddleClient();
-  const checkoutUrlOverride = process.env.PADDLE_CHECKOUT_URL?.trim();
-  const transaction = await paddle.transactions.create({
-    items: [{ priceId, quantity: 1 }],
-    customData: { userId, email },
-    ...(checkoutUrlOverride ? { checkout: { url: checkoutUrlOverride } } : {}),
+  const promise = (async () => {
+    const priceId = process.env.PADDLE_PRICE_ID?.trim();
+    if (!priceId) {
+      throw new Error("PADDLE_PRICE_ID is not configured");
+    }
+
+    const paddle = getPaddleClient();
+    const checkoutUrlOverride = process.env.PADDLE_CHECKOUT_URL?.trim();
+    const transaction = await paddle.transactions.create({
+      items: [{ priceId, quantity: 1 }],
+      customData: { userId, email },
+      ...(checkoutUrlOverride ? { checkout: { url: checkoutUrlOverride } } : {}),
+    });
+
+    const checkoutUrl = transaction.checkout?.url;
+    if (!checkoutUrl) {
+      throw new Error("Paddle did not return a checkout URL");
+    }
+
+    return { checkoutUrl };
+  })().finally(() => {
+    inFlightCheckouts.delete(userId);
   });
 
-  const checkoutUrl = transaction.checkout?.url;
-  if (!checkoutUrl) {
-    throw new Error("Paddle did not return a checkout URL");
-  }
-
-  return { checkoutUrl };
+  inFlightCheckouts.set(userId, promise);
+  return promise;
 }
 
 export async function createPortalSession(

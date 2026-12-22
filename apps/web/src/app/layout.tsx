@@ -55,11 +55,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className="h-full antialiased">
       {gtmId ? <GoogleTagManager gtmId={gtmId} /> : null}
       <body className="min-h-full flex flex-col font-sans">
+        <PaddleCheckoutListener />
         {children}
         <Analytics />
         <ServiceWorkerRegister />
         <PwaInstallPrompt />
-        <PaddleCheckoutListener />
       </body>
     </html>
   );

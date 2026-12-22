@@ -856,7 +856,10 @@ app.get("/api/billing/bkash/callback", async (c) => {
   const result = await handleBkashCallback({ paymentID, status });
   const appOrigin =
     process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
-  const redirectUrl = `${appOrigin}/checkout?bkashStatus=${encodeURIComponent(result.status)}&tier=${encodeURIComponent(result.tier || "")}`;
+  const isSuccess = result.status === "completed" || result.status === "success";
+  const redirectUrl = isSuccess
+    ? `${appOrigin}/account?checkout=success&provider=bkash${result.tier ? `&tier=${encodeURIComponent(result.tier)}` : ""}`
+    : `${appOrigin}/checkout?bkashStatus=${encodeURIComponent(result.status)}&tier=${encodeURIComponent(result.tier || "")}`;
   return c.redirect(redirectUrl);
 });
 

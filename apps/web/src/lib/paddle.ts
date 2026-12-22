@@ -20,13 +20,23 @@ export function getPaddle(): Promise<Paddle | undefined> {
       environment,
       token,
       eventCallback(data) {
-        if (data.name === "checkout.completed") {
+        if (data.name === "checkout.loaded") {
+          window.dispatchEvent(new CustomEvent("paddle:checkout-loaded"));
+        } else if (data.name === "checkout.completed") {
           window.dispatchEvent(new CustomEvent("paddle:checkout-completed"));
           if (onCheckoutCompleted) {
             const cb = onCheckoutCompleted;
             onCheckoutCompleted = null;
             cb();
           }
+        } else if (data.name === "checkout.closed") {
+          onCheckoutCompleted = null;
+          window.dispatchEvent(new CustomEvent("paddle:checkout-closed"));
+        } else if (data.name === "checkout.error") {
+          onCheckoutCompleted = null;
+          window.dispatchEvent(
+            new CustomEvent("paddle:checkout-error", { detail: data.data })
+          );
         }
       },
     }).catch(() => {
@@ -58,6 +68,7 @@ export async function openCheckout(
         settings: {
           displayMode: "overlay",
           variant: "one-page",
+          theme: "light",
         },
       });
       return;
