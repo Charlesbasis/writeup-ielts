@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:3001";
+import { API_BASE_URL as API_URL } from "@/lib/api";
 
 interface Prefs {
   progressUpdates: boolean;

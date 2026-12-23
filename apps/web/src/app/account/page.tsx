@@ -150,28 +150,14 @@ export default function AccountPage() {
     }
   }
 
-  async function handleUpgrade() {
+  function handleUpgrade() {
     setBillingLoading(true);
     setBillingError(null);
-    try {
-      const { checkoutUrl } = await createCheckoutSession();
-      await openCheckout(checkoutUrl);
-      setBillingLoading(false);
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to start checkout.";
-      setBillingError(msg);
-      setBillingLoading(false);
-      window.dispatchEvent(
-        new CustomEvent("checkout:notice", {
-          detail: {
-            type: "error",
-            title: "Checkout failed",
-            message: msg,
-          },
-        })
-      );
+    if (!session?.user) {
+      router.push("/login?callbackUrl=%2Fcheckout");
+      return;
     }
+    router.push("/checkout");
   }
 
   async function handleManageBilling() {

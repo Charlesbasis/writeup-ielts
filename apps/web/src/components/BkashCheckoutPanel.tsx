@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { API_BASE_URL as API_URL } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:3001";
 
 const BDT_PRICES = { sprint: 790, pro: 1490 } as const;
 

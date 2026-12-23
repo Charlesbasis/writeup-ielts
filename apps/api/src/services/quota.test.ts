@@ -33,6 +33,7 @@ function createMockContext(options: {
     header: (name: string, value: string) => {
       if (name.toLowerCase() === "set-cookie") {
         const [pair] = value.split(";");
+        if (!pair) return;
         const eqIdx = pair.indexOf("=");
         if (eqIdx > 0) {
           setCookieCalls.push({

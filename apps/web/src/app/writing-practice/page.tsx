@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -22,7 +23,6 @@ import { PostPracticeFeedbackModal } from "@/components/PostPracticeFeedbackModa
 import { Task1Chart } from "@/components/Task1Chart";
 import { UsageBanner } from "@/components/UsageBanner";
 import {
-  createCheckoutSession,
   evaluateWriting,
   fetchWritingPrompts,
   generateWordChallenge,
@@ -32,7 +32,6 @@ import {
   type WritingPromptRecord,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { openCheckout } from "@/lib/paddle";
 import { trackEvent } from "@/lib/analytics";
 import {
   getTodayDateString,
@@ -100,6 +99,7 @@ function countWords(text: string): number {
 }
 
 export default function WordChallengePage() {
+  const router = useRouter();
   const [mode, setMode] = useState<ChallengeMode>("task1");
   const [userText, setUserText] = useState("");
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -313,22 +313,13 @@ export default function WordChallengePage() {
     }
   }
 
-  async function handleUpgrade() {
+  function handleUpgrade() {
     setUpgrading(true);
-    try {
-      const { checkoutUrl } = await createCheckoutSession();
-      await openCheckout(checkoutUrl, () => {
-        setRateLimited(false);
-        setError(null);
-        setUsageRefreshKey((k) => k + 1);
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not start checkout."
-      );
-    } finally {
-      setUpgrading(false);
+    if (!session?.user) {
+      router.push("/login?callbackUrl=%2Fcheckout");
+      return;
     }
+    router.push("/checkout");
   }
 
   return (

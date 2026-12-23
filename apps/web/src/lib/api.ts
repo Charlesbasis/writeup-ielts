@@ -57,7 +57,7 @@ function resolveApiBaseUrl(): string {
   return "http://localhost:3001";
 }
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export class RateLimitError extends Error {
   status = 429 as const;
