@@ -1,14 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Check, Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { TestDateBanner } from "@/components/TestDateBanner";
-import { createCheckoutSession } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { openCheckout } from "@/lib/paddle";
+import { Check, Loader2, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 const PLANS = [
   {
@@ -37,6 +35,20 @@ const PLANS = [
     ],
     cta: "Create free account",
     href: "/signup",
+    highlighted: false,
+  },
+  {
+    name: "Exam Pass",
+    price: "$19",
+    period: "30 days one-time",
+    description: "Short-term intensive prep before your test date.",
+    features: [
+      "30 days of unlimited AI evaluations",
+      "Full band score & criteria breakdown",
+      "No recurring subscription",
+    ],
+    cta: "Get Exam Pass",
+    href: "/checkout",
     highlighted: false,
   },
   {
@@ -105,7 +117,7 @@ export default function PricingPage() {
           </div>
         )}
 
-        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-5">
           {PLANS.map((plan) => (
             <div
               key={plan.name}

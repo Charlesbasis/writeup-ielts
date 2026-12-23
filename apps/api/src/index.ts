@@ -10,6 +10,7 @@ import { z } from "zod";
 import { auth } from "./auth";
 import { checkDbHealth, db } from "./db";
 import {
+  bkashRequests,
   userFeedback,
   userProgress,
   userStudyPlans,
@@ -822,6 +823,106 @@ app.post("/api/billing/coupon/validate", async (c) => {
   }
   const result = await validateCoupon(parsed.data.code, parsed.data.tier);
   return c.json(result);
+});
+
+app.post("/api/billing/bkash/request", async (c) => {
+  if (!db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = auth
+    ? await auth.api.getSession({ headers: c.req.raw.headers })
+    : null;
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const parsed = z
+    .object({
+      email: z.string().email().optional(),
+      tier: z.enum(["sprint", "pro"]),
+      mode: z.enum(["0011", "0000"]).default("0011"),
+      amountBdt: z.number().int().positive(),
+      couponCode: z.string().max(32).optional(),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid bKash request" }, 400);
+  }
+  const resolvedEmail = parsed.data.email?.trim() || session?.user?.email;
+  if (!resolvedEmail) {
+    return c.json({ error: "Email is required" }, 400);
+  }
+  const id = crypto.randomUUID();
+  await db.insert(bkashRequests).values({
+    id,
+    userId: session?.user?.id ?? null,
+    email: resolvedEmail,
+    tier: parsed.data.tier,
+    mode: parsed.data.mode,
+    amountBdt: parsed.data.amountBdt,
+    couponCode: parsed.data.couponCode?.trim() || null,
+    status: "pending",
+  });
+  return c.json({
+    ok: true,
+    requestId: id,
+    message: "We will contact you shortly through your email.",
+  });
+});
+
+app.get("/api/admin/bkash-requests", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const admin = await isAdminUser(session.user.id);
+  if (!admin) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const rows = await db
+    .select()
+    .from(bkashRequests)
+    .orderBy(desc(bkashRequests.createdAt));
+  return c.json({ requests: rows }, 200);
+});
+
+app.patch("/api/admin/bkash-requests/:id", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const admin = await isAdminUser(session.user.id);
+  if (!admin) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  const id = c.req.param("id");
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const parsed = z
+    .object({
+      status: z.enum(["pending", "contacted", "paid", "cancelled"]),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid status" }, 400);
+  }
+  await db
+    .update(bkashRequests)
+    .set({ status: parsed.data.status, updatedAt: new Date() })
+    .where(eq(bkashRequests.id, id));
+  return c.json({ ok: true, id, status: parsed.data.status }, 200);
 });
 
 app.post("/api/billing/bkash/create", async (c) => {

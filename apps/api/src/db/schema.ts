@@ -248,6 +248,23 @@ export const bkashTransactions = mysqlTable("bkash_transactions", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const bkashRequests = mysqlTable("bkash_requests", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: varchar("user_id", { length: 64 }).references(() => users.id, {
+    onDelete: "set null",
+  }),
+  email: varchar("email", { length: 255 }).notNull(),
+  tier: mysqlEnum("tier", ["sprint", "pro"]).notNull(),
+  mode: mysqlEnum("mode", ["0011", "0000"]).notNull().default("0011"),
+  amountBdt: int("amount_bdt").notNull(),
+  couponCode: varchar("coupon_code", { length: 32 }),
+  status: mysqlEnum("status", ["pending", "contacted", "paid", "cancelled"])
+    .notNull()
+    .default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const coupons = mysqlTable("coupons", {
   code: varchar("code", { length: 32 }).primaryKey(),
   discountPercent: int("discount_percent").notNull(),

@@ -385,12 +385,12 @@ export const LESSON_EXERCISES: Record<string, Exercise[]> = {
     {
       id: "u3-l3-e3",
       type: "expand-sentence",
-      prompt: "Develop this idea into a rich, 15+ word sentence.",
+      prompt: "Develop this idea into a rich, 40+ word paragraph.",
       baseSentence: "Governments should fund art.",
-      minWords: 15,
-      guidingHint: "Combine a reason (why) and a result (consequence) without repeating 'art'.",
+      minWords: 40,
+      guidingHint: "Combine a reason (why), a mechanism (how), and a result (consequence) without repeating 'art'.",
       naturalExample:
-        "Governments should fund the arts because cultural programs preserve national heritage and inspire creativity among young people.",
+        "Governments should fund the arts because cultural programs preserve national heritage and inspire creativity among young people. By subsidizing museums, theaters, and community workshops, policymakers make creative expression accessible to everyone regardless of income, which ultimately strengthens social cohesion and enriches everyday public life.",
     },
   ],
 };

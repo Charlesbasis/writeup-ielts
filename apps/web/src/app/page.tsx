@@ -126,12 +126,12 @@ export default function LandingPage() {
             <a href="#criteria" className="transition hover:text-white">
               Band Criteria
             </a>
-            <a href="#faq" className="transition hover:text-white">
-              FAQ
-            </a>
             <Link href="/pricing" className="transition hover:text-white">
               Pricing
             </Link>
+            <a href="#faq" className="transition hover:text-white">
+              FAQ
+            </a>
           </nav>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -183,10 +183,10 @@ export default function LandingPage() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/login"
+                href="/writing-practice"
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-6 py-3.5 text-base font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-900 sm:w-auto"
               >
-                Sign in to continue
+                Try free evaluation
               </Link>
             </div>
 
@@ -384,6 +384,9 @@ export default function LandingPage() {
             <Link href="/pricing" className="transition hover:text-white">
               Pricing
             </Link>
+            <Link href="/refund" className="transition hover:text-white">
+              Refund Policy
+            </Link>
             <Link href="/terms" className="transition hover:text-white">
               Terms &amp; Conditions
             </Link>
@@ -393,7 +396,18 @@ export default function LandingPage() {
             <Link href="/cookies" className="transition hover:text-white">
               Cookie Policy
             </Link>
+            <a
+              href="mailto:support@example.com"
+              className="transition hover:text-white"
+            >
+              support@example.com
+            </a>
           </div>
+        </div>
+        <div className="mx-auto mt-4 max-w-6xl px-6 text-center text-xs text-slate-500 sm:text-left">
+          IELTS is a registered trademark of University of Cambridge ESOL, the
+          British Council, and IDP Education Australia. WriteUp IELTS is not
+          affiliated with, approved, or endorsed by any of these organizations.
         </div>
       </footer>
     </div>
