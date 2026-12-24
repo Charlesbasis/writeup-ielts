@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:3001";
+import { useEffect, useState } from "react";
+import { API_BASE_URL as API_URL } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
 
 const BDT_PRICES = { sprint: 790, pro: 1490 } as const;
 
 export function BkashCheckoutPanel() {
+  const { data: session } = authClient.useSession();
   const [tier, setTier] = useState<"sprint" | "pro">("pro");
   const [mode, setMode] = useState<"0011" | "0000">("0011");
+  const [email, setEmail] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [discountInfo, setDiscountInfo] = useState<{
     finalAmountBdt: number;
@@ -18,6 +19,13 @@ export function BkashCheckoutPanel() {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    if (session?.user?.email && !email) {
+      setEmail(session.user.email);
+    }
+  }, [session?.user?.email, email]);
 
   const basePrice = BDT_PRICES[tier];
   const displayPrice = discountInfo ? discountInfo.finalAmountBdt : basePrice;
@@ -44,28 +52,38 @@ export function BkashCheckoutPanel() {
   }
 
   async function handlePayWithBkash() {
-    setLoading(true);
     setError("");
+    setSuccessMessage("");
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError("Please enter your email so we can send payment instructions.");
+      return;
+    }
+    setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/billing/bkash/create`, {
+      const res = await fetch(`${API_URL}/api/billing/bkash/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
+          email: trimmedEmail,
           tier,
           mode,
+          amountBdt: displayPrice,
           couponCode: couponCode.trim() || undefined,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        setError(err.error || "Please sign in to pay with bKash");
+        setError(err.error || "Unable to submit bKash request.");
         return;
       }
-      const data = await res.json();
-      if (data.bkashURL) {
-        window.location.href = data.bkashURL;
-      }
+      const data = (await res.json()) as { message?: string };
+      setSuccessMessage(
+        data.message || "We will contact you shortly through your email."
+      );
+    } catch {
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -153,10 +171,32 @@ export function BkashCheckoutPanel() {
         </button>
       </div>
 
+      <div className="mt-4">
+        <label className="block text-xs font-medium text-gray-700">
+          Your email for bKash payment instructions
+        </label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          required
+          className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400"
+        />
+      </div>
+
       {discountInfo?.message && (
         <p className="mt-2 text-xs text-emerald-700">{discountInfo.message}</p>
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {successMessage && (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800"
+        >
+          {successMessage}
+        </div>
+      )}
 
       <button
         type="button"
@@ -164,7 +204,7 @@ export function BkashCheckoutPanel() {
         onClick={handlePayWithBkash}
         className="mt-4 w-full rounded-lg bg-pink-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-pink-700 disabled:opacity-50"
       >
-        {loading ? "Redirecting to bKash..." : `Pay ৳${displayPrice} BDT with bKash`}
+        {loading ? "Submitting request..." : "Pay with bKash"}
       </button>
     </section>
   );

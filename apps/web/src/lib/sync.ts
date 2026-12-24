@@ -3,9 +3,7 @@ import type { UserProgress } from "@/types/learning";
 
 const SYNCED_USER_KEY = "writeup_ielts_synced_user_v1";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "") ??
-  "http://localhost:3001";
+import { API_BASE_URL } from "@/lib/api";
 
 export async function syncProgressToServer(
   progress: UserProgress

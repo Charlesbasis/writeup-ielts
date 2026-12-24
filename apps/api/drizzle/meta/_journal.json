@@ -15,6 +15,13 @@
       "when": 1797857076717,
       "tag": "0001_colossal_pyro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1798007484790,
+      "tag": "0002_mysterious_vampiro",
+      "breakpoints": true
     }
   ]
 }

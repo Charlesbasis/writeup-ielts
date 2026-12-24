@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Star, X } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import { API_BASE_URL as API_BASE } from "@/lib/api";
 
 interface PostPracticeFeedbackModalProps {
   open: boolean;

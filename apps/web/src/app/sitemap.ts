@@ -3,8 +3,12 @@ import type { MetadataRoute } from "next";
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (process.env.NEXT_PUBLIC_IS_STAGING === "true") {
+    return [];
+  }
+
   const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://writeupielts.com";
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://writeupband.com";
   const lastModified = new Date();
 
   return [

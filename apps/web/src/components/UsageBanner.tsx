@@ -2,13 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Sparkles, AlertTriangle, Loader2 } from "lucide-react";
-import {
-  createCheckoutSession,
-  getUsage,
-  type UsageInfo,
-} from "@/lib/api";
-import { openCheckout } from "@/lib/paddle";
+import { getUsage, type UsageInfo } from "@/lib/api";
 
 interface UsageBannerProps {
   /** Increment to re-fetch usage after an evaluation. */
@@ -21,6 +17,7 @@ export function UsageBanner({
   refreshKey = 0,
   rateLimited = false,
 }: UsageBannerProps) {
+  const router = useRouter();
   const [usage, setUsage] = useState<UsageInfo | null>(null);
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
@@ -44,19 +41,10 @@ export function UsageBanner({
   const isExhausted =
     rateLimited || (usage.remaining !== null && usage.remaining <= 0);
 
-  async function handleUpgrade() {
+  function handleUpgrade() {
     setUpgrading(true);
     setUpgradeError(null);
-    try {
-      const { checkoutUrl } = await createCheckoutSession();
-      await openCheckout(checkoutUrl);
-      setUpgrading(false);
-    } catch (err) {
-      setUpgradeError(
-        err instanceof Error ? err.message : "Could not start checkout."
-      );
-      setUpgrading(false);
-    }
+    router.push("/checkout");
   }
 
   if (usage.tier === "paid") {
