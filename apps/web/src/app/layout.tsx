@@ -12,10 +12,27 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const isStaging = process.env.NEXT_PUBLIC_IS_STAGING === "true";
+
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://writeupielts.com"
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://writeupband.com"
   ),
+  robots: isStaging
+    ? {
+        index: false,
+        follow: false,
+        nocache: true,
+        googleBot: {
+          index: false,
+          follow: false,
+          noimageindex: true,
+        },
+      }
+    : {
+        index: true,
+        follow: true,
+      },
   title: {
     default: "WriteUp IELTS — Interactive IELTS Writing Coach",
     template: "%s | WriteUp IELTS",
