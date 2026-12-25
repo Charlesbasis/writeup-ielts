@@ -279,3 +279,50 @@ export const coupons = mysqlTable("coupons", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const lessonExerciseProgress = mysqlTable(
+  "lesson_exercise_progress",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: varchar("user_id", { length: 64 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lessonId: varchar("lesson_id", { length: 64 }).notNull(),
+    exerciseId: varchar("exercise_id", { length: 64 }).notNull(),
+    passed: boolean("passed").notNull().default(false),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("lesson_exercise_progress_user_lesson_ex_idx").on(
+      table.userId,
+      table.lessonId,
+      table.exerciseId,
+    ),
+  ],
+);
+
+export const aiGeneratedExercises = mysqlTable(
+  "ai_generated_exercises",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: varchar("user_id", { length: 64 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lessonId: varchar("lesson_id", { length: 64 }).notNull(),
+    exerciseId: varchar("exercise_id", { length: 64 }).notNull(),
+    exerciseType: mysqlEnum("exercise_type", [
+      "multiple-choice",
+      "tap-to-build",
+      "expand-sentence",
+    ]).notNull(),
+    payload: json("payload").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("ai_generated_exercises_user_lesson_ex_idx").on(
+      table.userId,
+      table.lessonId,
+      table.exerciseId,
+    ),
+  ],
+);

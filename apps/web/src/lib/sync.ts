@@ -29,6 +29,31 @@ export async function syncProgressToServer(
   }
 }
 
+export async function markLessonCompleteOnServer(
+  lessonId: string
+): Promise<UserProgress | null> {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/lessons/${encodeURIComponent(lessonId)}/complete`,
+      {
+        method: "POST",
+        credentials: "include",
+      }
+    );
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = (await res.json()) as { progress?: UserProgress };
+    return data.progress ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ServerHeartsState {
   hearts: number;
   maxHearts: number;

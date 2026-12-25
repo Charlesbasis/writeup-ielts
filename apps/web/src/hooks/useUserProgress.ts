@@ -11,6 +11,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import {
   hasSyncedUser,
+  markLessonCompleteOnServer,
   syncLocalProgressOnce,
   syncProgressToServer,
 } from "@/lib/sync";
@@ -105,8 +106,11 @@ export function useUserProgress() {
             : [...prev.completedLessonIds, lessonId],
         };
       });
+      if (userId) {
+        void markLessonCompleteOnServer(lessonId);
+      }
     },
-    [updateProgress]
+    [updateProgress, userId]
   );
 
   const deductHeart = useCallback(() => {

@@ -159,6 +159,45 @@ export interface GenerateLessonRequest {
 export interface GenerateLessonResponse {
   exercises: Exercise[] | null;
   source: "ai" | "fallback";
+  persisted?: boolean;
+}
+
+export class LessonAccessError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "LessonAccessError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function fetchLessonExercises(
+  lessonId: string
+): Promise<{ lessonId: string; exercises: Exercise[] }> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/lessons/${encodeURIComponent(lessonId)}`,
+    {
+      credentials: "include",
+      cache: "no-store",
+    }
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      code?: string;
+    };
+    throw new LessonAccessError(
+      body.error ?? `API error: ${response.status}`,
+      response.status,
+      body.code
+    );
+  }
+
+  return (await response.json()) as { lessonId: string; exercises: Exercise[] };
 }
 
 export async function generateLessonExercises(
@@ -167,6 +206,7 @@ export async function generateLessonExercises(
   const response = await fetch(`${API_BASE_URL}/api/lessons/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
 
@@ -252,4 +292,31 @@ export async function fetchWritingPrompts(
   }
   const data = (await response.json()) as { prompts?: WritingPromptRecord[] };
   return Array.isArray(data.prompts) ? data.prompts : [];
+}
+
+export interface GradeExerciseResponse {
+  isCorrect: boolean;
+  message: string;
+  naturalExample: string;
+}
+
+export async function gradeExerciseOnServer(
+  lessonId: string,
+  exerciseId: string,
+  answer: number | string
+): Promise<GradeExerciseResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/lessons/${encodeURIComponent(lessonId)}/exercises/${encodeURIComponent(exerciseId)}/grade`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ answer }),
+    }
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error || `API error: ${response.status}`);
+  }
+  return (await response.json()) as GradeExerciseResponse;
 }

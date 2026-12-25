@@ -11,6 +11,8 @@ import { auth } from "./auth";
 import { checkDbHealth, db } from "./db";
 import {
   bkashRequests,
+  lessonExerciseProgress,
+  aiGeneratedExercises,
   userFeedback,
   userProgress,
   userStudyPlans,
@@ -34,6 +36,7 @@ import {
   resolveUserTier,
   type QuotaTier,
 } from "./services/quota";
+import { LESSON_EXERCISES, LESSON_ORDER } from "./data/exercises";
 import { generateLessonExercises } from "./services/lessonGenerator";
 import { generateWordChallenge } from "./services/wordChallengeGenerator";
 import {
@@ -200,19 +203,15 @@ app.post("/api/progress/sync", async (c) => {
       streak: data.streak,
       hearts: MAX_HEARTS,
       lastActiveDate: data.lastActiveDate,
-      completedLessonIds: data.completedLessonIds,
+      completedLessonIds: [],
     });
   } else {
-    const mergedLessons = Array.from(
-      new Set([...prev.completedLessonIds, ...data.completedLessonIds])
-    );
     await db
       .update(userProgress)
       .set({
         xp: Math.max(prev.xp, data.xp),
         streak: Math.max(prev.streak, data.streak),
         lastActiveDate: data.lastActiveDate ?? prev.lastActiveDate,
-        completedLessonIds: mergedLessons,
         updatedAt: new Date(),
       })
       .where(eq(userProgress.userId, session.user.id));
@@ -450,6 +449,276 @@ app.post("/api/evaluate", async (c) => {
   }
 });
 
+async function checkLessonAccess(
+  c: Context<{ Bindings: HttpBindings }>,
+  lessonId: string
+): Promise<
+  | { allowed: true }
+  | { allowed: false; status: 401 | 403 | 404 | 503; error: string; code: string }
+> {
+  const index = LESSON_ORDER.indexOf(lessonId as (typeof LESSON_ORDER)[number]);
+  if (index === -1 || !LESSON_EXERCISES[lessonId]) {
+    return { allowed: false, status: 404, error: "Lesson not found", code: "NOT_FOUND" };
+  }
+  if (index === 0) {
+    return { allowed: true };
+  }
+  if (!auth || !db) {
+    return { allowed: false, status: 503, error: "Database not configured", code: "DB_UNAVAILABLE" };
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return { allowed: false, status: 401, error: "Sign in required to access this lesson", code: "UNAUTHORIZED" };
+  }
+  const tier = await resolveUserTier(session.user.id);
+  if (tier === "paid") {
+    return { allowed: true };
+  }
+  const rows = await db
+    .select({ completedLessonIds: userProgress.completedLessonIds })
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+  const completedSet = new Set(rows[0]?.completedLessonIds ?? []);
+  const prevLessonId = LESSON_ORDER[index - 1];
+  if (completedSet.has(lessonId) || (prevLessonId && completedSet.has(prevLessonId))) {
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    status: 403,
+    error: "Lesson locked. Complete the previous lesson or upgrade to Pro.",
+    code: "LESSON_LOCKED",
+  };
+}
+
+app.get("/api/lessons/:id", async (c) => {
+  const id = c.req.param("id");
+  const access = await checkLessonAccess(c, id);
+  if (!access.allowed) {
+    return c.json({ error: access.error, code: access.code }, access.status);
+  }
+  const sanitized = (LESSON_EXERCISES[id] ?? []).map((ex) => {
+    if (ex.type === "multiple-choice") {
+      const { correctIndex: _omit, ...rest } = ex;
+      return rest;
+    }
+    if (ex.type === "tap-to-build") {
+      const { correctSentence: _omit, ...rest } = ex;
+      return rest;
+    }
+    return ex;
+  });
+  return c.json({ lessonId: id, exercises: sanitized }, 200);
+});
+
+const GradeExerciseBodySchema = z.object({
+  answer: z.union([z.number().int().nonnegative(), z.string()]),
+});
+
+app.post("/api/lessons/:id/exercises/:exerciseId/grade", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const id = c.req.param("id");
+  const exerciseId = c.req.param("exerciseId");
+  const access = await checkLessonAccess(c, id);
+  if (!access.allowed) {
+    return c.json({ error: access.error, code: access.code }, access.status);
+  }
+  const exercises = LESSON_EXERCISES[id] ?? [];
+  let exercise: (typeof exercises)[number] | undefined = exercises.find(
+    (ex) => ex.id === exerciseId
+  );
+  if (!exercise) {
+    const tier = await resolveUserTier(session.user.id);
+    if (tier === "paid") {
+      const aiRows = await db
+        .select({ payload: aiGeneratedExercises.payload })
+        .from(aiGeneratedExercises)
+        .where(
+          and(
+            eq(aiGeneratedExercises.userId, session.user.id),
+            eq(aiGeneratedExercises.lessonId, id),
+            eq(aiGeneratedExercises.exerciseId, exerciseId),
+          ),
+        )
+        .limit(1);
+      if (aiRows[0]?.payload) {
+        exercise = aiRows[0].payload as unknown as (typeof exercises)[number];
+      }
+    }
+  }
+  if (!exercise) {
+    return c.json({ error: "Exercise not found" }, 404);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+  const parsed = GradeExerciseBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid answer payload" }, 400);
+  }
+
+  let isCorrect = false;
+  let message = "";
+
+  if (exercise.type === "multiple-choice") {
+    isCorrect =
+      typeof parsed.data.answer === "number" &&
+      parsed.data.answer === exercise.correctIndex;
+    message = isCorrect
+      ? "Great job! That's the clearest IELTS sentence."
+      : exercise.explanation;
+  } else if (exercise.type === "tap-to-build") {
+    const submitted =
+      typeof parsed.data.answer === "string" ? parsed.data.answer.trim() : "";
+    isCorrect = submitted === exercise.correctSentence;
+    message = isCorrect ? "Spot on! Natural word order." : exercise.explanation;
+  } else {
+    const text =
+      typeof parsed.data.answer === "string" ? parsed.data.answer.trim() : "";
+    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    isCorrect = words >= exercise.minWords;
+    message = isCorrect
+      ? `Well developed! You wrote ${words} words.`
+      : `You wrote ${words} words. Try aiming for ${exercise.minWords}+ words to develop the idea fully.`;
+  }
+
+  if (isCorrect) {
+    const recordId = crypto
+      .createHash("sha256")
+      .update(`${session.user.id}:${id}:${exerciseId}`)
+      .digest("hex")
+      .slice(0, 64);
+    await db
+      .insert(lessonExerciseProgress)
+      .values({
+        id: recordId,
+        userId: session.user.id,
+        lessonId: id,
+        exerciseId,
+        passed: true,
+        updatedAt: new Date(),
+      })
+      .onDuplicateKeyUpdate({
+        set: {
+          passed: true,
+          updatedAt: new Date(),
+        },
+      });
+  }
+
+  return c.json(
+    {
+      isCorrect,
+      message,
+      naturalExample: exercise.naturalExample,
+    },
+    200,
+  );
+});
+
+app.post("/api/lessons/:id/complete", async (c) => {
+  if (!auth || !db) {
+    return c.json({ error: "Database not configured" }, 503);
+  }
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  if (!session?.user?.id) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const id = c.req.param("id");
+  const access = await checkLessonAccess(c, id);
+  if (!access.allowed) {
+    return c.json({ error: access.error, code: access.code }, access.status);
+  }
+
+  const lessonExercises = LESSON_EXERCISES[id] ?? [];
+  let expectedExerciseIds = lessonExercises.map((ex) => ex.id);
+  const tier = await resolveUserTier(session.user.id);
+  if (tier === "paid") {
+    const aiRows = await db
+      .select({ exerciseId: aiGeneratedExercises.exerciseId })
+      .from(aiGeneratedExercises)
+      .where(
+        and(
+          eq(aiGeneratedExercises.userId, session.user.id),
+          eq(aiGeneratedExercises.lessonId, id),
+        ),
+      );
+    if (aiRows.length > 0) {
+      expectedExerciseIds = aiRows.map((r) => r.exerciseId);
+    }
+  }
+  const passedRows = await db
+    .select({ exerciseId: lessonExerciseProgress.exerciseId })
+    .from(lessonExerciseProgress)
+    .where(
+      and(
+        eq(lessonExerciseProgress.userId, session.user.id),
+        eq(lessonExerciseProgress.lessonId, id),
+        eq(lessonExerciseProgress.passed, true),
+      ),
+    );
+  const passedSet = new Set(passedRows.map((r) => r.exerciseId));
+  const remainingExerciseIds = expectedExerciseIds.filter(
+    (exId) => !passedSet.has(exId),
+  );
+
+  if (remainingExerciseIds.length > 0) {
+    return c.json(
+      {
+        error: "Complete all exercises before finishing this lesson.",
+        code: "LESSON_INCOMPLETE",
+        remainingExerciseIds,
+      },
+      400,
+    );
+  }
+
+  const existing = await db
+    .select()
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+
+  const prev = existing[0];
+  if (!prev) {
+    await db.insert(userProgress).values({
+      userId: session.user.id,
+      xp: 0,
+      streak: 0,
+      hearts: MAX_HEARTS,
+      lastActiveDate: null,
+      completedLessonIds: [id],
+    });
+  } else if (!prev.completedLessonIds.includes(id)) {
+    await db
+      .update(userProgress)
+      .set({
+        completedLessonIds: [...prev.completedLessonIds, id],
+        updatedAt: new Date(),
+      })
+      .where(eq(userProgress.userId, session.user.id));
+  }
+
+  const updated = await db
+    .select()
+    .from(userProgress)
+    .where(eq(userProgress.userId, session.user.id))
+    .limit(1);
+
+  return c.json({ progress: updated[0] }, 200);
+});
+
 app.post("/api/lessons/generate", async (c) => {
   let body: unknown;
   try {
@@ -467,6 +736,11 @@ app.post("/api/lessons/generate", async (c) => {
       },
       400
     );
+  }
+
+  const access = await checkLessonAccess(c, parsed.data.lessonId);
+  if (!access.allowed) {
+    return c.json({ error: access.error, code: access.code }, access.status);
   }
 
   const { subjectKey, tier } = await resolveQuotaSubject(c);
@@ -490,9 +764,52 @@ app.post("/api/lessons/generate", async (c) => {
     if (!exercises && reservation.periodKey) {
       await refundEvaluationQuota(subjectKey, reservation.periodKey);
     }
+    let persisted = false;
+    let responseExercises = exercises;
+    if (exercises && tier === "paid" && auth && db) {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (session?.user?.id) {
+        await db
+          .delete(aiGeneratedExercises)
+          .where(
+            and(
+              eq(aiGeneratedExercises.userId, session.user.id),
+              eq(aiGeneratedExercises.lessonId, parsed.data.lessonId),
+            ),
+          );
+        await db.insert(aiGeneratedExercises).values(
+          exercises.map((ex) => ({
+            id: crypto
+              .createHash("sha256")
+              .update(`${session.user.id}:${parsed.data.lessonId}:${ex.id}`)
+              .digest("hex")
+              .slice(0, 64),
+            userId: session.user.id,
+            lessonId: parsed.data.lessonId,
+            exerciseId: ex.id,
+            exerciseType: ex.type,
+            payload: ex as unknown as Record<string, unknown>,
+            createdAt: new Date(),
+          })),
+        );
+        persisted = true;
+        responseExercises = exercises.map((ex) => {
+          if (ex.type === "multiple-choice") {
+            const { correctIndex: _omit, ...rest } = ex;
+            return rest as typeof ex;
+          }
+          if (ex.type === "tap-to-build") {
+            const { correctSentence: _omit, ...rest } = ex;
+            return rest as typeof ex;
+          }
+          return ex;
+        });
+      }
+    }
     return c.json({
-      exercises,
+      exercises: responseExercises,
       source: exercises ? "ai" : "fallback",
+      persisted,
     });
   } catch (err) {
     if (reservation.periodKey) {

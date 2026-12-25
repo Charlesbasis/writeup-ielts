@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Lock, Play } from "lucide-react";
 import { ALL_LESSONS, CURRICULUM_UNITS } from "@/data/curriculum";
 import { useUserProgress } from "@/hooks/useUserProgress";
+import { fetchServerHearts } from "@/lib/sync";
 import type { Unit } from "@/types/learning";
 
 const UNIT_STYLES: Record<
@@ -31,6 +33,19 @@ const NODE_OFFSETS = ["translate-x-0", "translate-x-8", "-translate-x-8"];
 
 export function LearningPath() {
   const { progress } = useUserProgress();
+  const [isPro, setIsPro] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchServerHearts().then((state) => {
+      if (active && state) {
+        setIsPro(Boolean(state.isPro));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const completedSet = new Set(progress.completedLessonIds);
   const firstIncompleteLesson = ALL_LESSONS.find(
@@ -69,7 +84,7 @@ export function LearningPath() {
               {unit.lessons.map((lesson, idx) => {
                 const isCompleted = completedSet.has(lesson.id);
                 const isCurrent = lesson.id === currentLessonId;
-                const isUnlocked = isCompleted || isCurrent;
+                const isUnlocked = isPro || isCompleted || isCurrent;
                 const offsetClass = NODE_OFFSETS[idx % NODE_OFFSETS.length];
 
                 return (
