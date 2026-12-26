@@ -50,10 +50,10 @@ export default function RefundPage() {
           <p>
             For refund requests or billing questions, email{" "}
             <a
-              href="mailto:support@example.com"
+              href="mailto:support@writeupband.com"
               className="text-emerald-400 hover:underline"
             >
-              support@example.com
+              support@writeupband.com
             </a>{" "}
             with your account email and receipt details.
           </p>

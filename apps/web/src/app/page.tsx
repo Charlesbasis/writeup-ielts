@@ -397,10 +397,10 @@ export default function LandingPage() {
               Cookie Policy
             </Link>
             <a
-              href="mailto:support@example.com"
+              href="mailto:support@writeupband.com"
               className="transition hover:text-white"
             >
-              support@example.com
+              support@writeupband.com
             </a>
           </div>
         </div>

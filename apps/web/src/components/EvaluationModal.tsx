@@ -36,7 +36,7 @@ export function EvaluationModal({ result, onClose }: EvaluationModalProps) {
               <div className="flex items-center gap-2">
                 <Award className="h-5 w-5" />
                 <h2 className="text-lg font-extrabold tracking-tight">
-                  Official IELTS Feedback
+                  IELTS-Aligned Feedback
                 </h2>
               </div>
               <p className="mt-1 text-sm font-medium text-white/95">
@@ -75,11 +75,11 @@ export function EvaluationModal({ result, onClose }: EvaluationModalProps) {
             </span>
           </div>
 
-          {/* 4 Official IELTS Criteria Tabs */}
+          {/* 4 IELTS-Aligned Criteria Tabs */}
           {result.criteria.length > 0 && (
             <div>
               <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                4 Official IELTS Criteria
+                4 IELTS-Aligned Criteria
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {result.criteria.map((item, idx) => {
