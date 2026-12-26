@@ -422,7 +422,7 @@ export default function WordChallengePage() {
                 </>
               ) : (
                 <span>
-                  Standard {preset.shortLabel} prompt (AI unavailable)
+                  Standard {preset.shortLabel} prompt
                 </span>
               )}
             </div>
