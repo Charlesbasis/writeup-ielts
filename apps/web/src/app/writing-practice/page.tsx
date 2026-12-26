@@ -561,7 +561,7 @@ export default function WordChallengePage() {
                   </button>
                 ) : (
                   <Link
-                    href="/auth"
+                    href="/login"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
                   >
                     Sign in to Upgrade
