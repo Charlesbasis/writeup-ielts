@@ -1,6 +1,18 @@
-import type { Exercise } from "@/types/learning";
+import type { GeneratedExercise } from "../schemas/lesson";
 
-export const LESSON_EXERCISES: Record<string, Exercise[]> = {
+export const LESSON_ORDER = [
+  "u1-l1",
+  "u1-l2",
+  "u1-l3",
+  "u2-l1",
+  "u2-l2",
+  "u2-l3",
+  "u3-l1",
+  "u3-l2",
+  "u3-l3",
+] as const;
+
+export const LESSON_EXERCISES: Record<string, GeneratedExercise[]> = {
   "u1-l1": [
     {
       id: "u1-l1-e1",

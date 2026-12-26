@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { LessonEngine } from "@/components/lesson/LessonEngine";
 import { ALL_LESSONS } from "@/data/curriculum";
-import { LESSON_EXERCISES } from "@/data/exercises";
 
 interface LessonPageProps {
   params: Promise<{ id: string }>;
@@ -15,9 +14,8 @@ export function generateStaticParams() {
 async function LessonContent({ params }: LessonPageProps) {
   const { id } = await params;
   const lesson = ALL_LESSONS.find((item) => item.id === id);
-  const exercises = LESSON_EXERCISES[id];
 
-  if (!lesson || !exercises || exercises.length === 0) {
+  if (!lesson) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
         <h1 className="text-2xl font-extrabold text-slate-900">
@@ -37,7 +35,7 @@ async function LessonContent({ params }: LessonPageProps) {
     );
   }
 
-  return <LessonEngine lesson={lesson} exercises={exercises} />;
+  return <LessonEngine lesson={lesson} />;
 }
 
 export default function LessonPage({ params }: LessonPageProps) {

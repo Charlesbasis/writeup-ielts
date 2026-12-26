@@ -2,22 +2,29 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Heart, Loader2, Sparkles, Star, X, XCircle } from "lucide-react";
+import { CheckCircle2, Heart, Loader2, Lock, Sparkles, Star, X, XCircle } from "lucide-react";
 import {
   ExpandSentenceCard,
   countWords,
 } from "@/components/lesson/ExpandSentenceCard";
 import { MultipleChoiceCard } from "@/components/lesson/MultipleChoiceCard";
 import { TapToBuildCard } from "@/components/lesson/TapToBuildCard";
+import { ALL_LESSONS } from "@/data/curriculum";
 import { useUserProgress } from "@/hooks/useUserProgress";
-import { evaluateWriting, generateLessonExercises, RateLimitError } from "@/lib/api";
+import {
+  evaluateWriting,
+  fetchLessonExercises,
+  generateLessonExercises,
+  gradeExerciseOnServer,
+  LessonAccessError,
+  RateLimitError,
+} from "@/lib/api";
 import { deductServerHeart, fetchServerHearts } from "@/lib/sync";
 import { UsageBanner } from "@/components/UsageBanner";
 import type { Exercise, Lesson } from "@/types/learning";
 
 interface LessonEngineProps {
   lesson: Lesson;
-  exercises: Exercise[];
 }
 
 interface FeedbackState {
@@ -26,25 +33,37 @@ interface FeedbackState {
   naturalExample: string;
 }
 
-export function LessonEngine({
-  lesson,
-  exercises: fallbackExercises,
-}: LessonEngineProps) {
-  const { progress, completeLesson, deductHeart, deductXp } = useUserProgress();
+export function LessonEngine({ lesson }: LessonEngineProps) {
+  const { progress, isHydrated, completeLesson, deductHeart, deductXp } = useUserProgress();
   const [serverHearts, setServerHearts] = useState<number | null>(null);
+  const [isPro, setIsPro] = useState(false);
+  const [isProChecked, setIsProChecked] = useState(false);
   const effectiveHearts = serverHearts ?? progress.hearts;
 
   useEffect(() => {
     let active = true;
-    fetchServerHearts().then((state) => {
-      if (active && state) {
-        setServerHearts(state.hearts);
-      }
-    });
+    fetchServerHearts()
+      .then((state) => {
+        if (active && state) {
+          setServerHearts(state.hearts);
+          setIsPro(Boolean(state.isPro));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsProChecked(true);
+        }
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  const completedSet = new Set(progress.completedLessonIds);
+  const currentLessonId =
+    ALL_LESSONS.find((item) => !completedSet.has(item.id))?.id ?? null;
+  const isUnlocked =
+    isPro || completedSet.has(lesson.id) || lesson.id === currentLessonId;
 
   const handleDeductHeart = useCallback(async () => {
     const state = await deductServerHeart();
@@ -55,11 +74,14 @@ export function LessonEngine({
     }
   }, [deductHeart]);
 
-  const [exercises, setExercises] = useState<Exercise[]>(fallbackExercises);
+  const [fallbackExercises, setFallbackExercises] = useState<Exercise[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [accessError, setAccessError] = useState<{ status: number; message: string } | null>(null);
   const [isLoadingLesson, setIsLoadingLesson] = useState(true);
   const [exerciseSource, setExerciseSource] = useState<"ai" | "fallback">(
     "fallback"
   );
+  const [aiPersisted, setAiPersisted] = useState(false);
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedMcIndex, setSelectedMcIndex] = useState<number | null>(null);
@@ -72,7 +94,7 @@ export function LessonEngine({
   const [mistakeCount, setMistakeCount] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
 
-  const loadAiExercises = useCallback(async () => {
+  const loadAiExercises = useCallback(async (baseExercises: Exercise[] = fallbackExercises) => {
     setIsLoadingLesson(true);
     setCurrentIndex(0);
     setSelectedMcIndex(null);
@@ -91,13 +113,16 @@ export function LessonEngine({
       if (res.exercises && res.exercises.length > 0) {
         setExercises(res.exercises);
         setExerciseSource("ai");
+        setAiPersisted(Boolean(res.persisted));
       } else {
-        setExercises(fallbackExercises);
+        setExercises(baseExercises);
         setExerciseSource("fallback");
+        setAiPersisted(false);
       }
     } catch {
-      setExercises(fallbackExercises);
+      setExercises(baseExercises);
       setExerciseSource("fallback");
+      setAiPersisted(false);
     } finally {
       setIsLoadingLesson(false);
     }
@@ -112,12 +137,31 @@ export function LessonEngine({
       setIsLoadingLesson(false);
       return;
     }
-    void loadAiExercises();
-  }, [loadAiExercises, progress.hearts]);
+
+    fetchLessonExercises(lesson.id)
+      .then((res) => {
+        setAccessError(null);
+        setFallbackExercises(res.exercises);
+        setExercises(res.exercises);
+        return loadAiExercises(res.exercises);
+      })
+      .catch((err) => {
+        if (err instanceof LessonAccessError) {
+          setAccessError({ status: err.status, message: err.message });
+        } else {
+          setAccessError({
+            status: 500,
+            message: "Unable to load this lesson. Please try again.",
+          });
+        }
+        setIsLoadingLesson(false);
+      });
+  }, [lesson.id, loadAiExercises, effectiveHearts]);
 
   const useStandardLesson = useCallback(() => {
     setExercises(fallbackExercises);
     setExerciseSource("fallback");
+    setAiPersisted(false);
     setIsBannerDismissed(false);
     setCurrentIndex(0);
     setSelectedMcIndex(null);
@@ -130,6 +174,29 @@ export function LessonEngine({
   const progressPercent = isComplete
     ? 100
     : Math.round((currentIndex / exercises.length) * 100);
+
+  if (accessError || (isHydrated && isProChecked && !isUnlocked)) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-slate-500">
+          <Lock className="h-8 w-8" />
+        </div>
+        <h1 className="mt-4 text-2xl font-extrabold text-slate-900">
+          Lesson locked
+        </h1>
+        <p className="mt-2 max-w-sm text-sm text-slate-600">
+          {accessError?.message ??
+            "Complete the previous lesson or upgrade to Pro to unlock this lesson."}
+        </p>
+        <Link
+          href="/learn"
+          className="mt-6 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-emerald-600"
+        >
+          Back to Learn
+        </Link>
+      </div>
+    );
+  }
 
   const canCheck = (() => {
     if (!currentExercise || feedback) return false;
@@ -154,6 +221,30 @@ export function LessonEngine({
     if (!currentExercise || isEvaluating) return;
 
     if (currentExercise.type === "multiple-choice") {
+      if (selectedMcIndex === null) return;
+      if (exerciseSource === "fallback" || aiPersisted) {
+        setIsEvaluating(true);
+        try {
+          const result = await gradeExerciseOnServer(
+            lesson.id,
+            currentExercise.id,
+            selectedMcIndex
+          );
+          if (!result.isCorrect) {
+            void handleDeductHeart();
+            deductXp(2);
+            setMistakeCount((prev) => prev + 1);
+          }
+          setFeedback({
+            isCorrect: result.isCorrect,
+            message: result.message,
+            naturalExample: result.naturalExample,
+          });
+        } finally {
+          setIsEvaluating(false);
+        }
+        return;
+      }
       const isCorrect = selectedMcIndex === currentExercise.correctIndex;
       if (!isCorrect) {
         void handleDeductHeart();
@@ -175,6 +266,29 @@ export function LessonEngine({
         .map((idx) => currentExercise.tiles[idx] ?? "")
         .join(" ")
         .trim();
+      if (exerciseSource === "fallback" || aiPersisted) {
+        setIsEvaluating(true);
+        try {
+          const result = await gradeExerciseOnServer(
+            lesson.id,
+            currentExercise.id,
+            builtSentence
+          );
+          if (!result.isCorrect) {
+            void handleDeductHeart();
+            deductXp(2);
+            setMistakeCount((prev) => prev + 1);
+          }
+          setFeedback({
+            isCorrect: result.isCorrect,
+            message: result.message,
+            naturalExample: result.naturalExample,
+          });
+        } finally {
+          setIsEvaluating(false);
+        }
+        return;
+      }
       const isCorrect = builtSentence === currentExercise.correctSentence;
       if (!isCorrect) {
         void handleDeductHeart();
@@ -197,6 +311,13 @@ export function LessonEngine({
 
     setIsEvaluating(true);
     setRateLimited(false);
+    if (exerciseSource === "fallback" || aiPersisted) {
+      void gradeExerciseOnServer(
+        lesson.id,
+        currentExercise.id,
+        expandedText
+      ).catch(() => {});
+    }
     try {
       const evaluation = await evaluateWriting({
         prompt: `${currentExercise.prompt} Base sentence: "${currentExercise.baseSentence}"`,

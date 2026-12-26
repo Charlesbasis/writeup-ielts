@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { LESSON_EXERCISES } from "../data/exercises";
 import {
   GenerateLessonResponseSchema,
   type GenerateLessonRequest,
@@ -13,6 +14,12 @@ export async function generateLessonExercises(
     console.warn("[lessonGenerator] GEMINI_API_KEY is missing");
     return null;
   }
+
+  const staticExpand = LESSON_EXERCISES[input.lessonId]?.find(
+    (ex) => ex.type === "expand-sentence"
+  );
+  const targetMinWords =
+    staticExpand && "minWords" in staticExpand ? staticExpand.minWords : 10;
 
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -44,13 +51,14 @@ Return ONLY valid JSON matching:
       "type": "expand-sentence",
       "prompt": "string",
       "baseSentence": "short 3-5 word sentence",
-      "minWords": 10,
+      "minWords": ${targetMinWords},
       "guidingHint": "string",
-      "naturalExample": "string"
+      "naturalExample": "string (at least ${targetMinWords} words)"
     }
   ]
 }
-Make sure tap-to-build "tiles" are shuffled and joining them with spaces equals "correctSentence".`;
+Make sure tap-to-build "tiles" are shuffled and joining them with spaces equals "correctSentence".
+For expand-sentence, "naturalExample" MUST contain at least ${targetMinWords} space-separated words (count carefully before returning; aim for ${targetMinWords + 4} to ${targetMinWords + 12} words).`;
 
     const response = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
@@ -72,7 +80,20 @@ Make sure tap-to-build "tiles" are shuffled and joining them with spaces equals 
       return null;
     }
 
-    return parsed.data.exercises;
+    const exercises = parsed.data.exercises.map((ex) =>
+      ex.type === "expand-sentence" ? { ...ex, minWords: targetMinWords } : ex
+    );
+
+    const invalidExpand = exercises.some(
+      (ex) =>
+        ex.type === "expand-sentence" &&
+        ex.naturalExample.trim().split(/\s+/).filter(Boolean).length < targetMinWords
+    );
+    if (invalidExpand) {
+      return null;
+    }
+
+    return exercises;
   } catch (err) {
     // console.error("[lessonGenerator] Gemini error:", err);
     return null;
