@@ -105,7 +105,9 @@ export const userSubscriptions = mysqlTable("user_subscriptions", {
     .notNull()
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
-  tier: mysqlEnum("tier", ["free", "paid"]).notNull().default("free"),
+  tier: mysqlEnum("tier", ["free", "paid", "pro", "academy"])
+    .notNull()
+    .default("free"),
   status: mysqlEnum("status", ["active", "canceled", "past_due", "trialing"])
     .notNull()
     .default("active"),
@@ -323,6 +325,59 @@ export const aiGeneratedExercises = mysqlTable(
       table.userId,
       table.lessonId,
       table.exerciseId,
+    ),
+  ],
+);
+
+export const organizations = mysqlTable("organizations", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  ownerId: varchar("owner_id", { length: 64 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  seatLimit: int("seat_limit").notNull().default(5),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const organizationMembers = mysqlTable(
+  "organization_members",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 64 })
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: varchar("user_id", { length: 64 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: mysqlEnum("role", ["owner", "admin", "member"])
+      .notNull()
+      .default("member"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("organization_members_org_user_idx").on(
+      table.organizationId,
+      table.userId,
+    ),
+  ],
+);
+
+export const organizationUsage = mysqlTable(
+  "organization_usage",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    organizationId: varchar("organization_id", { length: 64 })
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    periodKey: varchar("period_key", { length: 16 }).notNull(),
+    count: int("count").notNull().default(0),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("organization_usage_org_period_idx").on(
+      table.organizationId,
+      table.periodKey,
     ),
   ],
 );
