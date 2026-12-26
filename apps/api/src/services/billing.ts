@@ -25,9 +25,52 @@ function getPaddleClient(): Paddle {
 
 const inFlightCheckouts = new Map<string, Promise<{ checkoutUrl: string }>>();
 
+export type PriceKey = "pro_monthly" | "academy_monthly" | "exam_pass_30d";
+
+function getPriceMap(): Record<PriceKey, string | undefined> {
+  return {
+    pro_monthly: process.env.PADDLE_PRICE_ID_PRO_MONTHLY?.trim() || undefined,
+    academy_monthly:
+      process.env.PADDLE_PRICE_ID_B2B_ACADEMY?.trim() || undefined,
+    exam_pass_30d:
+      process.env.PADDLE_PRICE_ID_EXAM_PASS_30D?.trim() || undefined,
+  };
+}
+
+function resolvePriceId(priceKeyOrId?: string): string {
+  const map = getPriceMap();
+  if (!priceKeyOrId) {
+    const fallback = map.pro_monthly ?? process.env.PADDLE_PRICE_ID?.trim();
+    if (!fallback) {
+      throw new Error(
+        "PADDLE_PRICE_ID_PRO_MONTHLY (or PADDLE_PRICE_ID) is not configured",
+      );
+    }
+    return fallback;
+  }
+
+  if (priceKeyOrId in map) {
+    const mapped = map[priceKeyOrId as PriceKey];
+    if (!mapped) {
+      throw new Error(`Price key "${priceKeyOrId}" is not configured`);
+    }
+    return mapped;
+  }
+
+  const configuredIds = Object.values(map).filter((v): v is string =>
+    Boolean(v),
+  );
+  if (configuredIds.includes(priceKeyOrId)) {
+    return priceKeyOrId;
+  }
+
+  throw new Error(`Unknown or unconfigured priceId: ${priceKeyOrId}`);
+}
+
 export async function createCheckoutSession(
   userId: string,
   email: string,
+  priceKeyOrId?: string,
 ): Promise<{ checkoutUrl: string }> {
   const existing = inFlightCheckouts.get(userId);
   if (existing) {
@@ -35,10 +78,7 @@ export async function createCheckoutSession(
   }
 
   const promise = (async () => {
-    const priceId = process.env.PADDLE_PRICE_ID?.trim();
-    if (!priceId) {
-      throw new Error("PADDLE_PRICE_ID is not configured");
-    }
+    const priceId = resolvePriceId(priceKeyOrId);
 
     const paddle = getPaddleClient();
     const checkoutUrlOverride = process.env.PADDLE_CHECKOUT_URL?.trim();
@@ -83,18 +123,35 @@ export async function createPortalSession(
 }
 
 type SubscriptionStatus = "active" | "canceled" | "past_due" | "trialing";
+type SubscriptionTier = "free" | "paid" | "pro" | "academy";
 
-function mapPaddleStatus(status: string): {
+function tierFromPriceId(priceId: string | null): SubscriptionTier {
+  if (!priceId) return "paid";
+  const map = getPriceMap();
+  if (map.academy_monthly && priceId === map.academy_monthly) {
+    return "academy";
+  }
+  if (map.pro_monthly && priceId === map.pro_monthly) {
+    return "pro";
+  }
+  return "paid";
+}
+
+function mapPaddleStatus(
+  status: string,
+  priceId: string | null = null,
+): {
   status: SubscriptionStatus;
-  tier: "free" | "paid";
+  tier: SubscriptionTier;
 } {
+  const activeTier = tierFromPriceId(priceId);
   switch (status) {
     case "active":
-      return { status: "active", tier: "paid" };
+      return { status: "active", tier: activeTier };
     case "trialing":
-      return { status: "trialing", tier: "paid" };
+      return { status: "trialing", tier: activeTier };
     case "canceled":
-      return { status: "canceled", tier: "paid" };
+      return { status: "canceled", tier: activeTier };
     case "past_due":
     default:
       return { status: "past_due", tier: "free" };
@@ -165,12 +222,12 @@ export async function handlePaddleWebhook(
         event.eventType === EventName.SubscriptionPastDue
       ) {
         const sub = event.data;
-        const { status, tier } = mapPaddleStatus(sub.status);
+        const priceId = sub.items[0]?.price?.id ?? null;
+        const { status, tier } = mapPaddleStatus(sub.status, priceId);
         const currentPeriodEnd = sub.currentBillingPeriod?.endsAt
           ? new Date(sub.currentBillingPeriod.endsAt)
           : null;
         const cancelAtPeriodEnd = sub.scheduledChange?.action === "cancel";
-        const priceId = sub.items[0]?.price?.id ?? null;
 
         let targetUserId = resolvedUserId;
         if (!targetUserId) {

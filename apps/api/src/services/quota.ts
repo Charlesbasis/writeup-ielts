@@ -14,6 +14,10 @@ function requireDb() {
 
 export type QuotaTier = "guest" | "free" | "paid";
 
+export function isUnlimited(tier: string): boolean {
+  return tier === "paid" || tier === "pro" || tier === "academy";
+}
+
 export const TIER_LIMITS: Record<Exclude<QuotaTier, "paid">, number> = {
   guest: 1,
   free: 1,
@@ -145,7 +149,7 @@ export async function resolveUserTier(
     .limit(1);
 
   const sub = rows[0];
-  if (!sub || sub.tier !== "paid") {
+  if (!sub || !isUnlimited(sub.tier)) {
     return "free";
   }
 
