@@ -4,11 +4,26 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL as API_URL } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 
-const BDT_PRICES = { sprint: 790, pro: 1490 } as const;
+type BkashTier = "sprint" | "pro" | "pass_30d";
 
-export function BkashCheckoutPanel() {
+const BDT_PRICES: Record<BkashTier, number> = {
+  sprint: 299,
+  pro: 590,
+  pass_30d: 790,
+};
+
+export function BkashCheckoutPanel({
+  initialTier = "pro",
+}: {
+  initialTier?: BkashTier;
+}) {
   const { data: session } = authClient.useSession();
-  const [tier, setTier] = useState<"sprint" | "pro">("pro");
+  const [tier, setTier] = useState<BkashTier>(initialTier);
+
+  useEffect(() => {
+    setTier(initialTier);
+    setDiscountInfo(null);
+  }, [initialTier]);
   const [mode, setMode] = useState<"0011" | "0000">("0011");
   const [email, setEmail] = useState("");
   const [couponCode, setCouponCode] = useState("");
@@ -100,7 +115,7 @@ export function BkashCheckoutPanel() {
         </span>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => {
@@ -130,6 +145,21 @@ export function BkashCheckoutPanel() {
         >
           <div>Pro</div>
           <div className="text-gray-600">৳{BDT_PRICES.pro} BDT</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTier("pass_30d");
+            setDiscountInfo(null);
+          }}
+          className={`rounded-lg border p-3 text-left text-sm text-gray-900 ${
+            tier === "pass_30d"
+              ? "border-pink-600 bg-white font-semibold"
+              : "border-gray-200 bg-white/80"
+          }`}
+        >
+          <div>30-Day Pass</div>
+          <div className="text-gray-600">৳{BDT_PRICES.pass_30d} BDT</div>
         </button>
       </div>
 

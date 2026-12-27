@@ -256,7 +256,7 @@ export const bkashRequests = mysqlTable("bkash_requests", {
     onDelete: "set null",
   }),
   email: varchar("email", { length: 255 }).notNull(),
-  tier: mysqlEnum("tier", ["sprint", "pro"]).notNull(),
+  tier: mysqlEnum("tier", ["sprint", "pro", "pass_30d"]).notNull(),
   mode: mysqlEnum("mode", ["0011", "0000"]).notNull().default("0011"),
   amountBdt: int("amount_bdt").notNull(),
   couponCode: varchar("coupon_code", { length: 32 }),
