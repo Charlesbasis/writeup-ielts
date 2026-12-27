@@ -1170,7 +1170,7 @@ app.post("/api/billing/bkash/request", async (c) => {
   const parsed = z
     .object({
       email: z.string().email().optional(),
-      tier: z.enum(["sprint", "pro"]),
+      tier: z.enum(["sprint", "pro", "pass_30d"]),
       mode: z.enum(["0011", "0000"]).default("0011"),
       amountBdt: z.number().int().positive(),
       couponCode: z.string().max(32).optional(),

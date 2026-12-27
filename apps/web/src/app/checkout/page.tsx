@@ -15,9 +15,17 @@ import { createCheckoutSession } from "@/lib/api";
 import { BkashCheckoutPanel } from "@/components/BkashCheckoutPanel";
 
 type PaymentTab = "bkash" | "paddle";
+type BkashTier = "sprint" | "pro" | "pass_30d";
+
+function mapPlanToBkashTier(plan: string | null): BkashTier {
+  if (plan === "sprint_7d") return "sprint";
+  if (plan === "pass_30d") return "pass_30d";
+  return "pro";
+}
 
 export default function CheckoutPage() {
   const [activeTab, setActiveTab] = useState<PaymentTab>("bkash");
+  const [bkashInitialTier, setBkashInitialTier] = useState<BkashTier>("pro");
   const [bkashStatus, setBkashStatus] = useState<string | null>(null);
   const [bkashTier, setBkashTier] = useState<string | null>(null);
   const [hasPtxn, setHasPtxn] = useState(false);
@@ -30,6 +38,10 @@ export default function CheckoutPage() {
     const transactionId = params.get("_ptxn");
     const bkashParam = params.get("bkashStatus") || params.get("bkash");
     const tierParam = params.get("tier");
+    const planParam = params.get("plan");
+    const currencyParam = params.get("currency")?.toUpperCase() ?? null;
+
+    setBkashInitialTier(mapPlanToBkashTier(planParam));
 
     if (bkashParam) {
       setBkashStatus(bkashParam);
@@ -39,6 +51,8 @@ export default function CheckoutPage() {
     if (transactionId) {
       setHasPtxn(true);
       setActiveTab("paddle");
+    } else if (currencyParam) {
+      setActiveTab(currencyParam === "BDT" ? "bkash" : "paddle");
     }
   }, []);
 
@@ -212,7 +226,7 @@ export default function CheckoutPage() {
         </div>
 
         {activeTab === "bkash" ? (
-          <BkashCheckoutPanel />
+          <BkashCheckoutPanel initialTier={bkashInitialTier} />
         ) : (
           <div>
             {loading && (
