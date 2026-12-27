@@ -3,12 +3,16 @@ import { createCheckoutSession, handlePaddleWebhook } from "./billing.js";
 
 describe("billing service", () => {
   const originalPriceId = process.env.PADDLE_PRICE_ID;
+  const originalProMonthlyPriceId = process.env.PADDLE_PRICE_ID_PRO_MONTHLY;
   const originalApiKey = process.env.PADDLE_API_KEY;
   const originalWebhookSecret = process.env.PADDLE_WEBHOOK_SECRET;
 
   afterEach(() => {
     if (originalPriceId === undefined) delete process.env.PADDLE_PRICE_ID;
     else process.env.PADDLE_PRICE_ID = originalPriceId;
+
+    if (originalProMonthlyPriceId === undefined) delete process.env.PADDLE_PRICE_ID_PRO_MONTHLY;
+    else process.env.PADDLE_PRICE_ID_PRO_MONTHLY = originalProMonthlyPriceId;
 
     if (originalApiKey === undefined) delete process.env.PADDLE_API_KEY;
     else process.env.PADDLE_API_KEY = originalApiKey;
@@ -19,9 +23,10 @@ describe("billing service", () => {
 
   it("throws when PADDLE_PRICE_ID is missing in createCheckoutSession", async () => {
     delete process.env.PADDLE_PRICE_ID;
+    delete process.env.PADDLE_PRICE_ID_PRO_MONTHLY;
     await expect(
       createCheckoutSession("user-1", "user@example.com"),
-    ).rejects.toThrow("PADDLE_PRICE_ID is not configured");
+    ).rejects.toThrow("PADDLE_PRICE_ID_PRO_MONTHLY (or PADDLE_PRICE_ID) is not configured");
   });
 
   it("throws when PADDLE_API_KEY is missing in createCheckoutSession", async () => {

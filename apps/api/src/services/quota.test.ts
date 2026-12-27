@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import type { Context } from "hono";
 import {
   getClientIp,
@@ -49,6 +49,13 @@ function createMockContext(options: {
 }
 
 describe("quota service", () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+
+  afterEach(() => {
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  });
+
   it("defines expected tier limits for guest and free", () => {
     expect(TIER_LIMITS.guest).toBe(1);
     expect(TIER_LIMITS.free).toBe(1);
@@ -65,6 +72,7 @@ describe("quota service", () => {
   });
 
   it("extracts first IP from x-forwarded-for", () => {
+    process.env.TRUST_PROXY = "true";
     const { ctx } = createMockContext({
       headers: { "x-forwarded-for": "203.0.113.1, 10.0.0.1" },
     });
@@ -72,6 +80,7 @@ describe("quota service", () => {
   });
 
   it("falls back to x-real-ip then unknown", () => {
+    process.env.TRUST_PROXY = "true";
     const { ctx: ctxReal } = createMockContext({
       headers: { "x-real-ip": "198.51.100.2" },
     });

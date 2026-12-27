@@ -128,10 +128,18 @@ export async function getUsage(): Promise<UsageInfo> {
   return (await response.json()) as UsageInfo;
 }
 
-export async function createCheckoutSession(): Promise<{ checkoutUrl: string }> {
+export async function createCheckoutSession(params?: {
+  plan?: string;
+  currency?: string;
+}): Promise<{ checkoutUrl: string }> {
   const response = await fetch(`${API_BASE_URL}/api/billing/checkout`, {
     method: "POST",
     credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      plan: params?.plan,
+      currency: params?.currency,
+    }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

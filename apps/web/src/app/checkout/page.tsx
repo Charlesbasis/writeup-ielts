@@ -79,7 +79,12 @@ export default function CheckoutPage() {
         let transactionId = params.get("_ptxn") || cachedTransactionIdRef.current;
 
         if (!transactionId) {
-          const { checkoutUrl } = await createCheckoutSession();
+          const plan = params.get("plan") || undefined;
+          const currency = params.get("currency") || undefined;
+          const { checkoutUrl } = await createCheckoutSession({
+            plan,
+            currency,
+          });
           if (cancelled) return;
           transactionId = new URL(
             checkoutUrl,
