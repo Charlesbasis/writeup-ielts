@@ -1,4 +1,4 @@
-const CACHE_NAME = "writeup-ielts-v1";
+const CACHE_NAME = "writeup-ielts-1798355048937549338";
 const APP_SHELL = ["/", "/learn", "/writing-practice", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -45,13 +45,15 @@ self.addEventListener("fetch", (event) => {
     caches.match(request).then(
       (cached) =>
         cached ||
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        }),
+        fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          })
+          .catch(() => cached || new Response("", { status: 404 })),
     ),
   );
 });

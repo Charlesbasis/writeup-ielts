@@ -44,6 +44,9 @@ async function sendAuthEmail(params: {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT || 1025),
       secure: process.env.SMTP_SECURE === "true",
+      connectionTimeout: 3000,
+      greetingTimeout: 3000,
+      socketTimeout: 3000,
       ...(process.env.SMTP_USER
         ? {
             auth: {
@@ -53,12 +56,20 @@ async function sendAuthEmail(params: {
           }
         : {}),
     });
-    await transporter.sendMail({
-      from,
-      to: params.to,
-      subject: params.subject,
-      html: params.html,
-    });
+    try {
+      await transporter.sendMail({
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.log(
+        `[auth] SMTP failed, logging ${params.logLabel} for ${params.to}: ${params.url}`,
+        message,
+      );
+    }
   } else {
     console.log(`[auth] ${params.logLabel} for ${params.to}: ${params.url}`);
   }
