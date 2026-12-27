@@ -329,11 +329,15 @@ app.post("/api/billing/checkout", async (c) => {
   try {
     const body = (await c.req.json().catch(() => null)) as {
       priceId?: string;
+      plan?: string;
+      currency?: string;
     } | null;
     const priceId =
       typeof body?.priceId === "string" && body.priceId.trim()
         ? body.priceId.trim()
-        : undefined;
+        : typeof body?.plan === "string" && body.plan.trim()
+          ? body.plan.trim()
+          : undefined;
     const result = await createCheckoutSession(
       session.user.id,
       session.user.email,

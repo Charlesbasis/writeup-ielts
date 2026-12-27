@@ -25,7 +25,12 @@ function getPaddleClient(): Paddle {
 
 const inFlightCheckouts = new Map<string, Promise<{ checkoutUrl: string }>>();
 
-export type PriceKey = "pro_monthly" | "academy_monthly" | "exam_pass_30d";
+export type PriceKey =
+  | "pro_monthly"
+  | "academy_monthly"
+  | "exam_pass_30d"
+  | "sprint_7d"
+  | "pass_30d";
 
 function getPriceMap(): Record<PriceKey, string | undefined> {
   return {
@@ -34,6 +39,12 @@ function getPriceMap(): Record<PriceKey, string | undefined> {
       process.env.PADDLE_PRICE_ID_B2B_ACADEMY?.trim() || undefined,
     exam_pass_30d:
       process.env.PADDLE_PRICE_ID_EXAM_PASS_30D?.trim() || undefined,
+    sprint_7d:
+      process.env.PADDLE_PRICE_ID_SPRINT_7D?.trim() || undefined,
+    pass_30d:
+      process.env.PADDLE_PRICE_ID_PASS_30D?.trim() ||
+      process.env.PADDLE_PRICE_ID_EXAM_PASS_30D?.trim() ||
+      undefined,
   };
 }
 
