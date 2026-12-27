@@ -1,196 +1,244 @@
 "use client";
 
-import { AppShell } from "@/components/AppShell";
-import { TestDateBanner } from "@/components/TestDateBanner";
 import { authClient } from "@/lib/auth-client";
-import { Check, Loader2, Sparkles } from "lucide-react";
+import { Check, Lock, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const PLANS = [
+type Currency = "USD" | "BDT";
+
+interface Plan {
+  id: "sprint_7d" | "pro_monthly" | "pass_30d";
+  name: string;
+  badge?: string;
+  price: Record<Currency, string>;
+  period: string;
+  description: string;
+  features: string[];
+  cta: string;
+  highlighted: boolean;
+}
+
+const PLANS: Plan[] = [
   {
-    name: "Guest",
-    price: "$0",
-    period: "no account",
-    description: "Try IELTS writing evaluation without signing up.",
+    id: "sprint_7d",
+    name: "7-Day Exam Sprint",
+    price: { USD: "$5.99", BDT: "৳299" },
+    period: "one-time",
+    description: "Impulse buy for last-minute test-takers who need fast fixes.",
     features: [
-      "1 AI evaluation per month",
-      "Task 1 & Task 2 prompts",
-      "Band score & feedback",
+      "15 full evaluations + Band 8.0 rewrites",
+      "Line-by-line inline grammar & lexical fixes",
+      "Custom Task 1 visual upload grading",
+      "PDF examiner reports",
+      "Zero auto-renewal",
     ],
-    cta: "Start practicing",
-    href: "/writing-practice",
+    cta: "Get 7-Day Sprint",
     highlighted: false,
   },
   {
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    description: "Track your progress with a free account.",
+    id: "pro_monthly",
+    name: "Pro Monthly",
+    badge: "Most Popular",
+    price: { USD: "$9.99", BDT: "৳590" },
+    period: "/ mo",
+    description: "Lowest monthly price for steady IELTS prep before test day.",
     features: [
-      "1 AI evaluation per month",
-      "Saved evaluation history",
-      "Vocabulary & lesson practice",
-    ],
-    cta: "Create free account",
-    href: "/signup",
-    highlighted: false,
-  },
-  {
-    name: "Exam Pass",
-    price: "$19",
-    period: "30 days one-time",
-    description: "Short-term intensive prep before your test date.",
-    features: [
-      "30 days of unlimited AI evaluations",
-      "Full band score & criteria breakdown",
-      "No recurring subscription",
-    ],
-    cta: "Get Exam Pass",
-    href: "/checkout",
-    highlighted: false,
-  },
-  {
-    name: "Pro",
-    price: "$9.99",
-    period: "/ month",
-    description: "Unlimited AI evaluations for serious IELTS prep.",
-    features: [
-      "Unlimited AI evaluations",
-      "Unlimited lesson generation",
-      "Full band score & criteria breakdown",
-      "Manage or cancel anytime",
+      "60 full evaluations/mo (fair use)",
+      "Band 8.0 side-by-side rewrite of your essays",
+      "Full line-by-line inline fixes",
+      "Custom Task 1 visual upload grading",
+      "Unlimited practice path lessons",
+      "Cancel anytime",
     ],
     cta: "Upgrade to Pro",
     highlighted: true,
   },
   {
-    name: "Academy",
-    price: "$49",
-    period: "/ month",
-    description: "For IELTS tutors & coaching centers.",
+    id: "pass_30d",
+    name: "30-Day Exam Pass",
+    price: { USD: "$12.99", BDT: "৳790" },
+    period: "one-time",
+    description: "Small premium for a full month with zero auto-renewal.",
     features: [
-      "500 shared AI evaluations/mo",
-      "5 seats included (+$8/extra seat)",
-      "Multi-seat cohort management",
-      "Priority support",
+      "60 full evaluations + Band 8.0 rewrites",
+      "Line-by-line inline grammar & lexical fixes",
+      "Custom Task 1 visual upload grading",
+      "PDF examiner reports",
+      "Zero auto-renewal",
     ],
-    cta: "Coming Soon",
+    cta: "Get 30-Day Pass",
     highlighted: false,
-    disabled: true,
   },
-] as const;
+];
 
 export default function PricingPage() {
   const router = useRouter();
   const { data: session } = authClient.useSession();
-  const [upgrading, setUpgrading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<Currency>("USD");
 
-  function handleUpgrade() {
+  function handleSelectPlan(planId: Plan["id"]) {
+    const target = `/checkout?plan=${planId}&currency=${currency}`;
     if (!session?.user) {
-      router.push("/login?callbackUrl=%2Fcheckout");
+      router.push(`/login?callbackUrl=${encodeURIComponent(target)}`);
       return;
     }
-    router.push("/checkout");
+    router.push(target);
   }
 
   return (
-    <AppShell>
-      <div className="mx-auto max-w-6xl px-4 py-12">
-        <div className="mb-8">
-          <TestDateBanner />
-        </div>
-        <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Simple, transparent pricing
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Start free, upgrade when you need unlimited IELTS writing feedback.
-          </p>
-        </div>
-
-        {error && (
-          <div className="mx-auto mt-6 max-w-md rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-center text-sm text-rose-700">
-            {error}
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+          <Link href="/" className="flex items-center gap-2 font-extrabold tracking-tight text-white">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500 text-sm font-black text-slate-950">
+              W
+            </span>
+            <span>WriteUp IELTS</span>
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/writing-practice"
+              className="text-sm font-semibold text-slate-300 transition hover:text-white"
+            >
+              Free Evaluation
+            </Link>
+            <Link
+              href={session?.user ? "/learn" : "/login"}
+              className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white transition hover:border-slate-500"
+            >
+              {session?.user ? "Open App" : "Sign In"}
+            </Link>
           </div>
-        )}
+        </div>
+      </header>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-5">
-          {PLANS.map((plan) => (
-            <div
-              key={plan.name}
-              className={`flex flex-col justify-between rounded-2xl border p-6 ${
-                plan.highlighted
-                  ? "border-sky-500 bg-sky-50/40 shadow-sm"
-                  : "border-slate-200 bg-white"
+      <main className="mx-auto max-w-6xl px-4 py-14 sm:py-20">
+        <div className="mx-auto max-w-3xl text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-bold text-emerald-400">
+            <Sparkles className="h-3.5 w-3.5" />
+            1 lifetime free evaluation included — no card required
+          </span>
+          <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+            Don’t risk a ৳18,600+ Writing retake (or $200+ global retake).
+          </h1>
+          <p className="mt-4 text-base text-slate-300 sm:text-lg">
+            Get exact Band 8.0 rewrites of your own essays before test day. Start free, unlock full line-by-line fixes when you’re ready.
+          </p>
+
+          <div className="mt-8 inline-flex items-center rounded-xl border border-slate-800 bg-slate-900 p-1">
+            <button
+              type="button"
+              onClick={() => setCurrency("USD")}
+              className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
+                currency === "USD"
+                  ? "bg-emerald-500 text-slate-950"
+                  : "text-slate-300 hover:text-white"
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    {plan.name}
-                  </h2>
-                  {plan.highlighted && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-                      <Sparkles className="h-3 w-3" />
-                      Recommended
-                    </span>
-                  )}
-                </div>
-                <div className="mt-4 flex items-baseline gap-1">
-                  <span className="text-3xl font-extrabold text-slate-900">
-                    {plan.price}
-                  </span>
-                  <span className="text-xs text-slate-500">/ {plan.period}</span>
-                </div>
-                <p className="mt-2 text-sm text-slate-600">
-                  {plan.description}
-                </p>
+              USD $
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrency("BDT")}
+              className={`rounded-lg px-4 py-2 text-sm font-bold transition ${
+                currency === "BDT"
+                  ? "bg-emerald-500 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              BDT ৳
+            </button>
+          </div>
+          {currency === "BDT" && (
+            <p className="mt-3 text-xs text-slate-400">
+              BDT checkout is gated behind bKash / Nagad mobile payment methods (+880 verification).
+            </p>
+          )}
+        </div>
 
-                <ul className="mt-6 space-y-2.5 text-sm text-slate-700">
+        <div className="mt-12 grid gap-6 md:grid-cols-3">
+          {PLANS.map((plan) => (
+            <div
+              key={plan.id}
+              className={`relative flex flex-col justify-between overflow-visible rounded-3xl border p-7 ${
+                plan.highlighted
+                  ? "border-emerald-500 bg-slate-900 shadow-lg shadow-emerald-500/10"
+                  : "border-slate-800 bg-slate-900/70"
+              }`}
+            >
+              {plan.badge && (
+                <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-500 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-950">
+                  {plan.badge}
+                </span>
+              )}
+
+              <div>
+                <h2 className="text-xl font-extrabold text-white">{plan.name}</h2>
+                <div className="mt-4 flex items-baseline gap-1.5">
+                  <span className="text-4xl font-black tracking-tight text-white">
+                    {plan.price[currency]}
+                  </span>
+                  <span className="text-sm font-medium text-slate-400">
+                    {plan.period}
+                  </span>
+                </div>
+                <p className="mt-3 text-sm text-slate-300">{plan.description}</p>
+
+                <ul className="mt-6 space-y-3 text-sm text-slate-200">
                   {plan.features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                    <li key={feature} className="flex items-start gap-2.5">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                       <span>{feature}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="mt-8">
-                {plan.highlighted ? (
-                  <button
-                    type="button"
-                    onClick={handleUpgrade}
-                    disabled={upgrading}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
-                  >
-                    {upgrading && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {session?.user ? plan.cta : "Sign in to Upgrade"}
-                  </button>
-                ) : "disabled" in plan && plan.disabled ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="inline-flex w-full cursor-not-allowed items-center justify-center rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-500"
-                  >
-                    {plan.cta}
-                  </button>
-                ) : "href" in plan ? (
-                  <Link
-                    href={plan.href}
-                    className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    {plan.cta}
-                  </Link>
-                ) : null}
-              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectPlan(plan.id)}
+                className={`mt-8 inline-flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-extrabold transition ${
+                  plan.highlighted
+                    ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                    : "border border-slate-700 bg-slate-800 text-white hover:border-emerald-500 hover:bg-slate-800/80"
+                }`}
+              >
+                {plan.cta}
+              </button>
             </div>
           ))}
         </div>
-      </div>
-    </AppShell>
+
+        <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-slate-400">
+          <Lock className="h-3.5 w-3.5" />
+          Free accounts include 1 lifetime free evaluation with overall band, 4 criterion scores, top 2 strengths, and 1 real inline fix.
+        </p>
+
+        <section className="mt-12 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 sm:flex sm:items-center sm:justify-between sm:gap-6">
+          <div>
+            <h3 className="text-base font-extrabold text-white">
+              Running an IELTS Coaching Center or Tutoring Batch?
+            </h3>
+            <p className="mt-1 text-sm text-slate-300">
+              Cohort plans starting at{" "}
+              <span className="font-bold text-emerald-400">
+                {currency === "BDT" ? "৳4,500/mo" : "$49/mo"}
+              </span>{" "}
+              for 25 student seats.
+            </p>
+          </div>
+          <a
+            href="https://wa.me/?text=Hi%20WriteUp%20IELTS%2C%20I%27m%20interested%20in%20a%20cohort%20plan%20for%20my%20students."
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex shrink-0 items-center justify-center rounded-xl border border-emerald-500/50 bg-emerald-500/10 px-5 py-2.5 text-sm font-bold text-emerald-300 transition hover:bg-emerald-500/20 sm:mt-0"
+          >
+            WhatsApp / Contact
+          </a>
+        </section>
+      </main>
+    </div>
   );
 }

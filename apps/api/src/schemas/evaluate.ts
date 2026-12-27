@@ -41,6 +41,8 @@ export const EvaluateResponseSchema = z.object({
   guidingQuestions: z.array(z.string()),
   grammarFixes: z.array(GrammarFixSchema),
   xpEarned: z.number().int().nonnegative(),
+  isOffTopic: z.boolean().optional(),
+  band8Rewrite: z.string().optional(),
   isFallback: z.boolean().optional(),
 });
 

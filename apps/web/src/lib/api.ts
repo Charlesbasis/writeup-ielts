@@ -38,6 +38,8 @@ export interface EvaluateWritingResponse {
   guidingQuestions: string[];
   grammarFixes: GrammarFix[];
   xpEarned: number;
+  isOffTopic?: boolean;
+  band8Rewrite?: string;
   isFallback?: boolean;
 }
 

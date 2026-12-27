@@ -138,6 +138,24 @@ function buildFallbackEvaluation(input: EvaluateRequest): EvaluateResponse {
   };
 }
 
+async function checkOffTopic(
+  ai: GoogleGenAI,
+  prompt: string,
+  userText: string
+): Promise<boolean> {
+  try {
+    const res = await ai.models.generateContent({
+      model: process.env.GEMINI_FAST_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+      contents: `Does this essay address the prompt? Reply with ONLY "YES" or "NO".\n\nPrompt: ${prompt}\n\nEssay: ${userText.slice(0, 2000)}`,
+      config: { temperature: 0 },
+    });
+    const answer = (res.text ?? "").trim().toUpperCase();
+    return answer.startsWith("NO");
+  } catch {
+    return false;
+  }
+}
+
 export async function evaluateWriting(
   input: EvaluateRequest
 ): Promise<EvaluateResponse> {
@@ -152,6 +170,7 @@ export async function evaluateWriting(
   try {
     const ai = new GoogleGenAI({ apiKey });
     const isTask1 = input.mode === "task1";
+    const isOffTopic = await checkOffTopic(ai, input.prompt, input.userText);
     const minWords = isTask1 ? 150 : 250;
     const taskGuidance = isTask1
       ? `This is an IELTS Academic Writing Task 1 report (official minimum: ${minWords} words). Check for a clear overview of main trends/features, accurate key comparisons with specific data, and an objective, factual tone without personal opinions. Penalize Task Achievement if under ${minWords} words or missing an overview.`
@@ -201,6 +220,7 @@ Return ONLY valid JSON matching this exact structure:
   "missingDevelopment": string[],
   "guidingQuestions": string[],
   "grammarFixes": [{ "original": string, "suggestion": string, "reason": string }],
+  "band8Rewrite": string,
   "xpEarned": number
 }`;
 
@@ -224,10 +244,28 @@ Return ONLY valid JSON matching this exact structure:
       return buildFallbackEvaluation(input);
     }
 
-    const normalizedCriteria = parsed.data.criteria.map((c) => ({
-      ...c,
-      band: Math.min(9, Math.max(0, Math.round(c.band))),
-    }));
+    const normalizedCriteria = parsed.data.criteria.map((c) => {
+      let band = Math.min(9, Math.max(0, Math.round(c.band)));
+      let label = c.label;
+      let mistakes = c.mistakes;
+      if (c.criterion === "task_achievement") {
+        label = isTask1 ? "Task Achievement" : "Task Response";
+        if (isOffTopic) {
+          band = Math.min(3, Math.max(1, band));
+          mistakes = [
+            "Response appears off-topic and does not directly address the prompt.",
+            ...mistakes,
+          ];
+        }
+      } else if (c.criterion === "coherence_cohesion") {
+        label = "Coherence & Cohesion";
+      } else if (c.criterion === "lexical_resource") {
+        label = "Lexical Resource";
+      } else if (c.criterion === "grammatical_range_accuracy") {
+        label = "Grammatical Range & Accuracy";
+      }
+      return { ...c, label, band, mistakes };
+    });
     const avgBand =
       normalizedCriteria.reduce((sum, c) => sum + c.band, 0) /
       normalizedCriteria.length;
@@ -237,8 +275,12 @@ Return ONLY valid JSON matching this exact structure:
       ...parsed.data,
       criteria: normalizedCriteria,
       overallBand,
+      bandSummary: isOffTopic
+        ? `Off-topic alert: This response does not appear to address the prompt, so ${isTask1 ? "Task Achievement" : "Task Response"} is capped at Band 1–3.`
+        : parsed.data.bandSummary,
       wordCount,
       repetitionWarning: parsed.data.repetitionWarning || repetitionWarning,
+      isOffTopic,
       isFallback: false,
     };
   } catch (err) {

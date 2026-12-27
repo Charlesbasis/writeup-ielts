@@ -73,7 +73,7 @@ const CRITERIA = [
 const FAQS = [
   {
     q: "Do I need an account to use WriteUp IELTS?",
-    a: "No — you can try 1 AI evaluation per month as a guest on Writing Practice. Creating a free account saves your writing history, band-score progression, and XP streaks.",
+    a: "No — you can paste your essay and submit 1 lifetime free evaluation as a guest. Create a free account to unlock your saved score report, top 2 strengths, and 1 real inline fix.",
   },
   {
     q: "Do you offer plans for IELTS academies or tutors?",
@@ -229,7 +229,7 @@ export default function LandingPage() {
                   { label: "Task Response", score: "7.5", pct: "83%" },
                   { label: "Coherence & Cohesion", score: "8.0", pct: "89%" },
                   { label: "Lexical Resource", score: "7.5", pct: "83%" },
-                  { label: "Grammatical Range", score: "7.0", pct: "78%" },
+                  { label: "Grammatical Range & Accuracy", score: "7.0", pct: "78%" },
                 ].map((item) => (
                   <div key={item.label}>
                     <div className="flex justify-between text-xs font-medium">
