@@ -1,4 +1,4 @@
-const CACHE_NAME = "writeup-ielts-1798355048937549338";
+const CACHE_NAME = "writeup-ielts-1798378227050024495";
 const APP_SHELL = ["/", "/learn", "/writing-practice", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
