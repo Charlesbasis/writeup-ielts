@@ -542,12 +542,12 @@ app.post("/api/lessons/:id/exercises/:exerciseId/grade", async (c) => {
   if (!access.allowed) {
     return c.json({ error: access.error, code: access.code }, access.status);
   }
+  const tier = await resolveUserTier(session.user.id);
   const exercises = LESSON_EXERCISES[id] ?? [];
   let exercise: (typeof exercises)[number] | undefined = exercises.find(
     (ex) => ex.id === exerciseId
   );
   if (!exercise) {
-    const tier = await resolveUserTier(session.user.id);
     if (tier === "paid") {
       const aiRows = await db
         .select({ payload: aiGeneratedExercises.payload })
@@ -599,10 +599,42 @@ app.post("/api/lessons/:id/exercises/:exerciseId/grade", async (c) => {
     const text =
       typeof parsed.data.answer === "string" ? parsed.data.answer.trim() : "";
     const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
-    isCorrect = words >= exercise.minWords;
-    message = isCorrect
-      ? `Well developed! You wrote ${words} words.`
-      : `You wrote ${words} words. Try aiming for ${exercise.minWords}+ words to develop the idea fully.`;
+    const isLesson3Expand =
+      tier === "paid" &&
+      (id === "u1-l3" || id === "u2-l3" || id === "u3-l3") &&
+      exercise.type === "expand-sentence";
+
+    if (isLesson3Expand && text) {
+      try {
+        const evaluation = await evaluateWriting({
+          prompt: exercise.prompt,
+          userText: text,
+          targetWords: exercise.minWords,
+          mode: "task2",
+        });
+        if (!evaluation.isFallback) {
+          isCorrect = words >= exercise.minWords;
+          message = evaluation.bandSummary
+            ? `Band ${evaluation.overallBand}: ${evaluation.bandSummary}`
+            : `Band ${evaluation.overallBand} (${evaluation.wordCount} words).`;
+        } else {
+          isCorrect = words >= exercise.minWords;
+          message = isCorrect
+            ? `Well developed! You wrote ${words} words.`
+            : `You wrote ${words} words. Try aiming for ${exercise.minWords}+ words to develop the idea fully.`;
+        }
+      } catch {
+        isCorrect = words >= exercise.minWords;
+        message = isCorrect
+          ? `Well developed! You wrote ${words} words.`
+          : `You wrote ${words} words. Try aiming for ${exercise.minWords}+ words to develop the idea fully.`;
+      }
+    } else {
+      isCorrect = words >= exercise.minWords;
+      message = isCorrect
+        ? `Well developed! You wrote ${words} words.`
+        : `You wrote ${words} words. Try aiming for ${exercise.minWords}+ words to develop the idea fully.`;
+    }
   }
 
   if (isCorrect) {
