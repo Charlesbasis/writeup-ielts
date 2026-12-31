@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { LESSON_EXERCISES } from "../data/exercises";
 import {
   GenerateLessonResponseSchema,
   type GenerateLessonRequest,
@@ -14,7 +15,12 @@ export async function generateLessonExercises(
     return null;
   }
 
-  const targetMinWords = 10;
+  const staticExpand = LESSON_EXERCISES[input.lessonId]?.find(
+    (ex) => ex.type === "expand-sentence"
+  );
+  const staticMinWords =
+    staticExpand && "minWords" in staticExpand ? staticExpand.minWords : 10;
+  const targetMinWords = input.lessonId === "u3-l3" ? 10 : staticMinWords;
 
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -76,7 +82,7 @@ For expand-sentence, "naturalExample" MUST contain at least ${targetMinWords} sp
     }
 
     const exercises = parsed.data.exercises.map((ex) =>
-      ex.type === "expand-sentence" ? { ...ex, minWords: targetMinWords } : ex
+      ex.type === "expand-sentence" ? { ...ex, minWords: staticMinWords } : ex
     );
 
     const invalidExpand = exercises.some(
