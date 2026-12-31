@@ -1,5 +1,4 @@
 import { GoogleGenAI } from "@google/genai";
-import { LESSON_EXERCISES } from "../data/exercises";
 import {
   GenerateLessonResponseSchema,
   type GenerateLessonRequest,
@@ -15,11 +14,7 @@ export async function generateLessonExercises(
     return null;
   }
 
-  const staticExpand = LESSON_EXERCISES[input.lessonId]?.find(
-    (ex) => ex.type === "expand-sentence"
-  );
-  const targetMinWords =
-    staticExpand && "minWords" in staticExpand ? staticExpand.minWords : 10;
+  const targetMinWords = 10;
 
   try {
     const ai = new GoogleGenAI({ apiKey });
