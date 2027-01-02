@@ -28,7 +28,7 @@ const PLANS: Plan[] = [
     period: "one-time",
     description: "Impulse buy for last-minute test-takers who need fast fixes.",
     features: [
-      "15 full evaluations + Band 8.0 rewrites",
+      "15 full evaluations + line-by-line feedback",
       "Line-by-line inline grammar & lexical fixes",
       "Custom Task 1 visual upload grading",
       "PDF examiner reports",
@@ -46,7 +46,7 @@ const PLANS: Plan[] = [
     description: "Lowest monthly price for steady IELTS prep before test day.",
     features: [
       "60 full evaluations/mo (fair use)",
-      "Band 8.0 side-by-side rewrite of your essays",
+      "Side-by-side annotated feedback & improvement tips",
       "Full line-by-line inline fixes",
       "Custom Task 1 visual upload grading",
       "Unlimited practice path lessons",
@@ -62,7 +62,7 @@ const PLANS: Plan[] = [
     period: "one-time",
     description: "Small premium for a full month with zero auto-renewal.",
     features: [
-      "60 full evaluations + Band 8.0 rewrites",
+      "60 full evaluations + line-by-line feedback",
       "Line-by-line inline grammar & lexical fixes",
       "Custom Task 1 visual upload grading",
       "PDF examiner reports",
@@ -124,7 +124,7 @@ export default function PricingPage() {
             Don’t risk a ৳18,600+ Writing retake (or $200+ global retake).
           </h1>
           <p className="mt-4 text-base text-slate-300 sm:text-lg">
-            Get exact Band 8.0 rewrites of your own essays before test day. Start free, unlock full line-by-line fixes when you’re ready.
+            Get rubric-based band scores and line-by-line feedback on your own essays before test day. Start free, unlock detailed evaluation insights when you’re ready.
           </p>
 
           <div className="mt-8 inline-flex items-center rounded-xl border border-slate-800 bg-slate-900 p-1">
